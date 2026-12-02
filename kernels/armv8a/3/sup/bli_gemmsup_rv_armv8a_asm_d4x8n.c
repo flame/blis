@@ -370,8 +370,10 @@ LABEL(WRITE_MEM_C)
 " trn2            v31.2d, v11.2d, v15.2d          \n\t"
 " ld1r            {v14.2d}, [x4]                  \n\t" // Load alpha & beta.
 " ld1r            {v15.2d}, [x8]                  \n\t"
+" fcmp            d15, #0.0                       \n\t"
 DSCALE8V(16,17,18,19,20,21,22,23,14,0)
 DSCALE8V(24,25,26,27,28,29,30,31,14,0)
+BEQ(ZERO_BETA_C)
 DLOADC_4V_C_FWD(0,1,2,3,x1,0,x7)
 DLOADC_4V_C_FWD(4,5,6,7,x1,0,x7)
 DSCALEA8V(16,17,18,19,20,21,22,23,0,1,2,3,4,5,6,7,15,0)
@@ -379,6 +381,7 @@ DSCALEA8V(16,17,18,19,20,21,22,23,0,1,2,3,4,5,6,7,15,0)
 DLOADC_4V_C_FWD(0,1,2,3,x1,0,x7)
 DLOADC_4V_C_FWD(4,5,6,7,x1,0,x7)
 DSCALEA8V(24,25,26,27,28,29,30,31,0,1,2,3,4,5,6,7,15,0)
+LABEL(ZERO_BETA_C)
 #ifndef __clang__
 " cmp   x12, #1                       \n\t"
 BRANCH(PRFM_END_C)
