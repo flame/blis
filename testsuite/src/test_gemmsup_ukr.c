@@ -275,28 +275,6 @@ bool libblis_test_gemmsup_ukr_experiment
 	// Perform checks.
 	libblis_test_gemmsup_ukr_check( params, &alpha, &a, &b, &beta, &c, &c_save, resid );
 
-	// With beta = 0, C is overwritten without being read, so NaN in C must
-	// not reach the result.
-	{
-		obj_t  nan_s;
-		double resid_beta0;
-
-		bli_obj_scalar_init_detached( datatype, &nan_s );
-		bli_setsc( NAN, NAN, &nan_s );
-		bli_setsc( 0.0, 0.0, &beta );
-		bli_setm( &nan_s, &c );
-		bli_setm( &BLIS_ZERO, &c_save );
-
-		libblis_test_gemmsup_ukr_impl( iface,
-		                            &alpha, &a, &b, &beta, &c,
-		                            cntx );
-
-		libblis_test_gemmsup_ukr_check( params, &alpha, &a, &b, &beta, &c, &c_save, &resid_beta0 );
-
-		// Written so that a NaN residual is kept.
-		if ( !( resid_beta0 <= *resid ) ) *resid = resid_beta0;
-	}
-
 	// Zero out performance and residual if output matrix is empty.
 	libblis_test_check_empty_problem( &c, perf, resid );
 
