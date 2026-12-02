@@ -274,7 +274,13 @@
 1        # gemm
 -1       #   dimensions: k
 
+1        # gemm (w/ NaN)
+-1       #   dimensions: k
+
 1        # gemmsup
+-1       #   dimensions: k
+
+1        # gemmsup (w/ NaN)
 -1       #   dimensions: k
 
 1        # trsm
