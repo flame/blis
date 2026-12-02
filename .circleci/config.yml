@@ -13,13 +13,13 @@ orbs:
 executors:
   linux: # Docker using the Base Convenience Image
     docker:
-      - image: cimg/base:current-22.04
+      - image: cimg/base:current-26.04
   macos: &macos-executor # macos executor running Xcode
     macos:
-      xcode: 16.4.0
+      xcode: 27.3
   linuxvm: # executor type
     machine:
-      image: ubuntu-2204:current
+      image: ubuntu-2604:current
 
 workflows:
   build:
@@ -60,15 +60,11 @@ workflows:
       #     PACKAGES: ''
 
       # full testsuite (all tests + mixed datatype (gemm_nn only) + salt + OOT)
-      # also use recent gcc
       - build:
           OOT: 1
           TEST: ALL
           THR: openmp,pthreads
           CONF: x86_64
-          CC: gcc-16
-          CXX: g++-16
-          PACKAGES: gcc-16 g++-16
 
       # SDE testing for x86_64
       # Also test LEVEL0 here because g++ uses tons of memory for test_taxpbys.cxx
