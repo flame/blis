@@ -464,8 +464,6 @@ void libblis_test_gemmsup_ukr_nan_check
 
 	bli_gemv( &BLIS_ONE, b, &t, &BLIS_ZERO, &w );
 	bli_gemv( alpha, a, &w, &BLIS_ZERO, &z );
-	bli_printm( "z_vec", &z, "%10.6f", "" );
-	bli_printm( "v_vec", &v, "%10.6f", "" );
 	bli_subv( &z, &v );
 	bli_normfv( &v, &norm );
 	bli_getsc( &norm, resid, &junk );
