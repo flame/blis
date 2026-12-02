@@ -861,12 +861,18 @@ uint32_t bli_cpuid_query
 		else
 		{
 			// If the hardware does not support xsave/xrestor/xsetbv/xgetbv,
-			// OR these features are not enabled by the OS, then we clear
-			// the bitfield, because it means that not even xmm support is
-			// present.
+			// OR these features are not enabled by the OS, then the OS
+			// cannot manage the ymm (AVX) or zmm (AVX-512) register state.
+			// SSE-family features use the legacy xmm state (saved via FXSAVE,
+			// which does not depend on xsave/xgetbv), so we keep only those:
+			// a processor may support additional SSE instruction sets without
+			// exposing xgetbv/osxsave, and CPUID can still be trusted for them.
 
 			//fprintf(stderr, "xgetbv: no\n");
-			features = 0;
+			*features &= ( FEATURE_SSE3  |
+			               FEATURE_SSSE3 |
+			               FEATURE_SSE41 |
+			               FEATURE_SSE42 );
 		}
 	}
 
@@ -1432,6 +1438,59 @@ char* find_string_in( char* target, char* buffer, size_t buf_len, char* filepath
 
 	// Return r_val so the caller knows if we failed.
 	return r_val;
+}
+
+#elif defined(__s390x__)
+
+// This is adapted from OpenBLAS.
+
+#ifdef __GLIBC__
+#include <features.h>
+#if __GLIBC_PREREQ(2, 16)
+#include <sys/auxv.h>
+#define HAVE_GETAUXVAL 1
+
+static unsigned long get_hwcap(void)
+{
+	unsigned long hwcap = getauxval(AT_HWCAP);
+	char *maskenv;
+
+	// honor requests for not using specific CPU features in LD_HWCAP_MASK
+	maskenv = getenv("LD_HWCAP_MASK");
+	if (maskenv)
+		hwcap &= strtoul(maskenv, NULL, 0);
+
+	return hwcap;
+	// note that a missing auxval is interpreted as no capabilities
+	// available, which is safe.
+}
+
+#else // __GLIBC_PREREQ(2, 16)
+#warn "Cannot detect SIMD support in Z13 or newer architectures since glibc is older than 2.16"
+
+static unsigned long get_hwcap(void) {
+	// treat missing support for getauxval() as no capabilities available,
+	// which is safe.
+	return 0;
+}
+#endif // __GLIBC_PREREQ(2, 16)
+#endif // __GLIBC
+
+arch_t bli_cpuid_query_id( void )
+{
+	unsigned long hwcap = get_hwcap();
+
+#if 0
+	printf( "hwcap   = %u\n", hwcap );
+#endif
+
+	if ((hwcap & HWCAP_S390_VX) && (hwcap & HWCAP_S390_VXE))
+		return BLIS_ARCH_Z15;
+
+	// if (hwcap & HWCAP_S390_VX)
+	// 	return CPU_Z13;
+
+	return BLIS_ARCH_GENERIC;
 }
 
 #endif
