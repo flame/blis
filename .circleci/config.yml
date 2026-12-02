@@ -16,7 +16,7 @@ executors:
       - image: cimg/base:current-22.04
   linuxnew: # Docker using the Base Convenience Image
     docker:
-      - image: cimg/base:current-26.04
+      - image: cimg/base:current-24.04
   macos: &macos-executor # macos executor running Xcode
     macos:
       xcode: 16.4.0
@@ -321,6 +321,7 @@ jobs:
                     curl https://developer.download.nvidia.com/hpc-sdk/ubuntu/DEB-GPG-KEY-NVIDIA-HPC-SDK | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-hpcsdk-archive-keyring.gpg
                     echo 'deb [signed-by=/usr/share/keyrings/nvidia-hpcsdk-archive-keyring.gpg] https://developer.download.nvidia.com/hpc-sdk/ubuntu/amd64 /' | sudo tee /etc/apt/sources.list.d/nvhpc.list
                   fi
+                  sudo add-apt-repository ppa:ubuntu-toolchain-r/ppa
                   sudo apt-get update && sudo NEEDRESTART_MODE=a apt-get install -y make python3 << parameters.PACKAGES >>
 
       - run:
