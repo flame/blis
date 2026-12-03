@@ -13,19 +13,13 @@ orbs:
 executors:
   linux: # Docker using the Base Convenience Image
     docker:
-      - image: cimg/base:2024.10
-  linuxnew: # Docker using the Base Convenience Image
-    docker:
-      - image: cimg/base:current-22.04
-  linuxnoble: # Docker using Ubuntu 24.04 for newer cross-architecture tooling
-    docker:
-      - image: cimg/base:current-24.04
+      - image: cimg/base:current-26.04
   macos: &macos-executor # macos executor running Xcode
     macos:
-      xcode: 16.4.0
+      xcode: 27.3
   linuxvm: # executor type
     machine:
-      image: ubuntu-2204:current
+      image: ubuntu-2604:current
 
 workflows:
   build:
@@ -132,25 +126,24 @@ workflows:
 
       # armsve build and fast testsuite (qemu)
       - build:
-          CC: aarch64-linux-gnu-gcc-10
-          CXX: aarch64-linux-gnu-g++-10
+          CC: aarch64-linux-gnu-gcc
+          CXX: aarch64-linux-gnu-g++
           CONF: armsve
-          PACKAGES: 'gcc-10-aarch64-linux-gnu g++-10-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
+          PACKAGES: 'gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
           TESTSUITE_WRAPPER: 'qemu-aarch64 -cpu max,sve=true,sve512=true -L /usr/aarch64-linux-gnu/'
 
       # arm64 build and fast testsuite (qemu)
       # NOTE: This entry omits the -cpu flag so that while both NEON and SVE kernels
       # are compiled, only NEON kernels will be tested. (h/t to RuQing Xu)
       - build:
-          CC: aarch64-linux-gnu-gcc-10
-          CXX: aarch64-linux-gnu-g++-10
+          CC: aarch64-linux-gnu-gcc
+          CXX: aarch64-linux-gnu-g++
           CONF: arm64
-          PACKAGES: 'gcc-10-aarch64-linux-gnu g++-10-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
+          PACKAGES: 'gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
           TESTSUITE_WRAPPER: 'qemu-aarch64 -L /usr/aarch64-linux-gnu/'
 
       # IBM z15 build and fast testsuite (qemu)
       - build:
-          os: linuxnoble
           CC: s390x-linux-gnu-gcc
           CXX: s390x-linux-gnu-g++
           CONF: z15
