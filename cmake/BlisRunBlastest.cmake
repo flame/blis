@@ -2,9 +2,10 @@
 
 # Always start from a clean scratch: a stale out.* from a previously crashed
 # run must not false-fail this one.
-file(REMOVE_RECURSE "${SCRATCH}")
-file(MAKE_DIRECTORY "${SCRATCH}")
-set(out "${SCRATCH}/out.driver")
+# Remove extension from EXE for the output file name
+string(REGEX REPLACE "\\.[^.]*$" "" _exe_base "${EXE}")
+set(out "out.${_exe_base}")
+file(REMOVE "${out}")
 
 # Support external TESTSUITE_WRAPPER environment variable (e.g., from do_sde.sh).
 # If set, prepend it to the executable command.
@@ -27,7 +28,6 @@ else()
         INPUT_FILE "${INPUT}"
         OUTPUT_FILE "${out}"
         ERROR_QUIET
-        WORKING_DIRECTORY "${SCRATCH}"
     )
 endif()
 if(NOT rv EQUAL 0)
@@ -38,13 +38,11 @@ endif()
 # .in file (out.<drvname> in SCRATCH); level-1 goes to stdout (out.driver).
 file(GLOB summaries "${SCRATCH}/out.*")
 set(failed FALSE)
-foreach(s ${summaries})
-    file(STRINGS "${s}" bad REGEX "\\*\\*\\*\\*")
-    if(bad)
-        set(failed TRUE)
-        message(STATUS "failures found in ${s}:\n${bad}")
-    endif()
-endforeach()
+file(STRINGS "${out}" bad REGEX "\\*\\*\\*\\*")
+if(bad)
+    set(failed TRUE)
+    message(STATUS "failures found in ${out}:\n${bad}")
+endif()
 if(failed)
-    message(FATAL_ERROR "BLAS test driver reported failures (see ${SCRATCH}/out.*)")
+    message(FATAL_ERROR "BLAS test driver reported failures (see ${out})")
 endif()

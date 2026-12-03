@@ -7,6 +7,10 @@ set -x
 # It detects whether the build was done with make (Makefile) or cmake (Ninja)
 # and uses the appropriate commands.
 
+TEST=$1
+THR=$2
+DIST_PATH=..
+
 export BLIS_JC_NT=1
 export BLIS_IC_NT=2
 export BLIS_JR_NT=1
@@ -16,17 +20,20 @@ export BLIS_THREAD_IMPL="single"
 if [ "$TEST" = "FAST" -o "$TEST" = "ALL" ]; then
     ctest -R blis-test-fast --output-on-failure
     $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+	mv output.testsuite output.testsuite.fast-single
 
     for impl in $(echo $THR | sed 's/none//' | tr , ' '); do
         export BLIS_THREAD_IMPL="$impl"
         ctest -R blis-test-fast --output-on-failure
         $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+		mv output.testsuite output.testsuite.fast-$impl
     done
 fi
 
 if [ "$TEST" = "MD" -o "$TEST" = "ALL" ]; then
     ctest -R blis-test-md --output-on-failure
     $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+	mv output.testsuite output.testsuite.fast-single
 fi
 
 if [ "$TEST" = "SALT" -o "$TEST" = "ALL" ]; then
@@ -37,11 +44,11 @@ if [ "$TEST" = "SALT" -o "$TEST" = "ALL" ]; then
 fi
 
 if [ "$TEST" = "1" -o "$TEST" = "ALL" ]; then
-    ctest -R blis-test --output-on-failure
+    ctest -R blis-test-full --output-on-failure
     $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
 fi
 
 export BLIS_THREAD_IMPL="single"
-ctest -R blis-test-blas --output-on-failure
+ctest -R blis-test-.blat. --output-on-failure
 $DIST_PATH/blastest/check-blastest.sh
 

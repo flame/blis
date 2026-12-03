@@ -140,6 +140,8 @@ for subconfig_spec in "${SUBCONFIGS[@]}"; do
             fi
         fi
     fi
+
+    mv output.testsuite output.testsuite.$subconfig
 done
 
 echo ""

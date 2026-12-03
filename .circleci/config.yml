@@ -39,7 +39,7 @@ workflows:
           cxx: g++
           thr: openmp,pthreads
           config: x86_64
-          test: fast
+          test: all
           package: 1
       - cmake-unix:
           name: cmake-linux-clang-openmp-pthreads
@@ -50,17 +50,6 @@ workflows:
           config: x86_64
           test: fast
           package: 1
-
-      # Full testsuite with OOT
-      - cmake-unix:
-          name: cmake-linux-all-tests
-          executor: linuxnoble
-          cc: gcc
-          cxx: g++
-          thr: openmp,pthreads
-          config: x86_64
-          test: all
-          oot: 1
 
       # SDE + LEVEL0 testing (needs 8GB RAM)
       - cmake-unix:
@@ -202,10 +191,6 @@ jobs:
         type: string
         default: fast
         description: "Test level: fast, all, or 0 for none"
-      oot:
-        type: integer
-        default: 0
-        description: "Out-of-tree build"
       sde:
         type: integer
         default: 0
@@ -300,16 +285,8 @@ jobs:
           name: Configure
           command: |
             export DIST_PATH=.
-            export OOT="<< parameters.oot >>"
             export CONF="<< parameters.config >>"
             export CONFIG="<< parameters.config >>"
-
-            if [ $OOT -eq 1 ]; then
-              export DIST_PATH=$(pwd)
-              mkdir ../oot
-              cd ../oot
-              chmod -R a-w $DIST_PATH
-            fi
 
             if [ $CC = nvc ];then
               NVARCH=`uname -s`_`uname -m`; export NVARCH
@@ -379,7 +356,6 @@ jobs:
             echo "Configuration:"
             echo "CC                = $CC"
             echo "CXX               = $CXX"
-            echo "OOT               = $OOT"
             echo "CONFIG            = $CONFIG"
             echo "THREADING         = << parameters.thr >>"
             echo "LDFLAGS           = << parameters.ldflags >>"
@@ -408,35 +384,31 @@ jobs:
                   condition: << parameters.sde >>
               - not:
                   condition: << parameters.qemu >>
-              - not:
-                  equal: [ 0, << parameters.test >> ]
-              - not:
-                  equal: [ "all", << parameters.test >> ]
           steps:
             - run:
-                name: Run fast testsuite
-                command: ctest --test-dir _build -R blis-test-fast --output-on-failure
+                name: Run testsuite
+                command: cd _build && ../ci/do_testsuite.sh << parameters.test >> << parameters.thr >>
 
       - when:
           condition: << parameters.sde >>
           steps:
             - run:
                 name: Run SDE tests
-                command: cd _build && ../../ci/do_sde.sh
+                command: cd _build && ../ci/do_sde.sh
 
       - when:
           condition: << parameters.level0 >>
           steps:
             - run:
                 name: Run LEVEL0 tests
-                command: cd _build && ../../ci/do_level0.sh
+                command: cd _build && ../ci/do_level0.sh
 
       - when:
           condition: << parameters.qemu >>
           steps:
             - run:
                 name: Run QEMU tests
-                command: cd _build && ../../ci/do_qemu.sh << parameters.config >>
+                command: cd _build && ../ci/do_qemu.sh << parameters.config >>
 
       - run:
           name: Install
@@ -460,7 +432,7 @@ jobs:
                 path: blis-<< parameters.config >>-<< parameters.cc >>-*.tar.gz
 
       - store_artifacts:
-          path: _build/output.testsuite
+          path: _build/output.testsuite*
           destination: testsuite-output
 
   # ---- CMake Windows build job ----

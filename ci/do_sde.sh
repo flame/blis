@@ -91,5 +91,7 @@ for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator 
         echo "    Got: $CONFIG"
         exit 1
     fi
+
+    mv output.testsuite output.testsuite.$ARCH
 done
 
