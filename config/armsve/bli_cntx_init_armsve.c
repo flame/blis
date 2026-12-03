@@ -39,6 +39,8 @@ void bli_cntx_init_armsve( cntx_t* cntx )
 	// Set default kernel blocksizes and functions.
 	bli_cntx_init_armsve_ref( cntx );
 
+	blksz_t blkszs[ BLIS_NUM_BLKSZS ];
+
 	// If we are autodetecting the correct aarch64 config, then we have to make sure
 	// that SVE instructions are actually available since these are used in determining
 	// the register blocksizes.
@@ -47,10 +49,34 @@ void bli_cntx_init_armsve( cntx_t* cntx )
 	bli_cpuid_query( &family, &model, &features );
 
 	if ( ! bli_cpuid_has_features( features, FEATURE_SVE ) )
-		return;
-	#endif
+	{
+		// Initialize level-3 blocksize objects with sane defaults.
+		//                                          s     d     c     z
+		bli_blksz_init_easy( &blkszs[ BLIS_MR ],    6,    6,    3,    3 );
+		bli_blksz_init_easy( &blkszs[ BLIS_NR ],   16,    8,    8,    4 );
+		bli_blksz_init_easy( &blkszs[ BLIS_MC ],  256,  128,  128,   64 );
+		bli_blksz_init_easy( &blkszs[ BLIS_KC ],  256,  256,  256,  256 );
+		bli_blksz_init_easy( &blkszs[ BLIS_NC ], 4096, 4096, 4096, 4096 );
 
-	blksz_t blkszs[ BLIS_NUM_BLKSZS ];
+		// Update the context with the current architecture's register and cache
+		// blocksizes (and multiples) for native execution.
+		bli_cntx_set_blkszs
+		(
+		  cntx,
+
+		  // level-3
+		  BLIS_NC, &blkszs[ BLIS_NC ], BLIS_NR,
+		  BLIS_KC, &blkszs[ BLIS_KC ], BLIS_KR,
+		  BLIS_MC, &blkszs[ BLIS_MC ], BLIS_MR,
+		  BLIS_NR, &blkszs[ BLIS_NR ], BLIS_NR,
+		  BLIS_MR, &blkszs[ BLIS_MR ], BLIS_MR,
+
+		  BLIS_VA_END
+		);
+
+		return;
+	}
+	#endif
 
 	// -------------------------------------------------------------------------
 
