@@ -1009,6 +1009,7 @@ typedef enum arch_e
 	BLIS_ARCH_RV64I,
 	BLIS_ARCH_RV32IV,
 	BLIS_ARCH_RV64IV,
+	BLIS_ARCH_RVV_SG2042,	// added! 
 
 	// SiFive
 	BLIS_ARCH_SIFIVE_RVV,
