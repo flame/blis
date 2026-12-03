@@ -37,6 +37,12 @@ for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator 
 
     if [ "$ARCH" = "knl" ]; then
         TESTSUITE_WRAPPER="$SDE -knl --"
+    elif [ "$ARCH" = "penryn" ]; then
+        # The penryn.def file causes glibc to complain about missing x86-64-v3
+        # support on modern OSes (e.g. RHEL10, Ubuntu 26.04). Instead, use the
+        # CPUID values for haswell, but force BLIS to use the penryn configuration.
+        TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/haswell.def --"
+        export BLIS_ARCH_TYPE="penryn"
     elif [ "$ARCH" = "sandybridge" ]; then
         # The sandybridge.def file causes a segfault in SDE on some systems.
         # Instead, use the CPUID values for haswell, but force BLIS to use the
