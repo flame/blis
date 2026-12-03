@@ -426,6 +426,7 @@ jobs:
                   cd _install
                   tar -czf ../$TARBALL .
                   cd ..
+                  pwd
                   ls -lh $TARBALL
 
             - store_artifacts:

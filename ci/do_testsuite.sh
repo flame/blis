@@ -52,3 +52,6 @@ export BLIS_THREAD_IMPL="single"
 ctest -R blis-test-.blat. --output-on-failure
 $DIST_PATH/blastest/check-blastest.sh
 
+pwd
+ls -lh output.testsuite*
+
