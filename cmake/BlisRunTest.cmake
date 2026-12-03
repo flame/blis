@@ -42,6 +42,7 @@ execute_process(
     OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_STRIP_TRAILING_WHITESPACE
     ECHO_OUTPUT_VARIABLE
+    COMMAND_ECHO STDOUT
 )
 
 if(NOT (_exit_code EQUAL 0 AND "${_output}" MATCHES "Exiting normally" AND NOT "${_output}" MATCHES "FAILURE"))

@@ -114,6 +114,7 @@ for subconfig_spec in "${SUBCONFIGS[@]}"; do
     fi
 
     export BLIS_CONFIG="$subconfig"
+    export BLIS_ARCH_TYPE="$subconfig"
     export TESTSUITE_WRAPPER="$TESTSUITE_WRAPPER"
 
     # Run tests with ctest

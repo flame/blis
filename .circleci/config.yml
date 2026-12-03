@@ -152,12 +152,14 @@ workflows:
           name: cmake-windows-ucrt64-gcc-openmp-pthreads
           compiler: gcc
           thr: openmp,pthreads
+          lib_type: static
           config: x86_64
       - cmake-windows:
           name: cmake-windows-clang-msvc-openmp-pthreads
           compiler: clang-msvc
           thr: openmp,pthreads
           config: x86_64
+          lib_type: shared
           package: 1
       # clang-cl is insanely slow for some reason
       #- cmake-windows:
@@ -475,7 +477,7 @@ jobs:
                 name: Install gcc toolchain (MinGW/UCRT64)
                 command: |
                   choco install msys2
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; pacman-key --init; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libomp'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; curl -O https://repo.msys2.org/msys/x86_64/msys2-keyring-r21.b39fb11-1-any.pkg.tar.xz; pacman -U msys2-keyring-r21.b39fb11-1-any.pkg.tar.xz; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libomp'
 
             - run:
                 name: Upgrade cmake if needed
@@ -527,6 +529,7 @@ jobs:
                   call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
                   set "PATH=%CD%\_build\lib;%PATH%"
                   cd _build
+                  dir lib
                   ctest -R blis-test-fast -V > output.testsuite || exit /b 1
                   "@ | Set-Content -Path _step.cmd -Encoding ascii
                   cmd /c _step.cmd
