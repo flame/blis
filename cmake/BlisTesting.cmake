@@ -2,13 +2,14 @@
 
 # Same meaning as make's TESTSUITE_WRAPPER: a command that prefixes every
 # testsuite and blastest run (for example `qemu-aarch64 -L /usr/aarch64-linux-gnu`).
+# This can be set at cmake configuration time (via -DTESTSUITE_WRAPPER=...) or at
+# runtime (via TESTSUITE_WRAPPER environment variable read by test runners).
 set(TESTSUITE_WRAPPER "$ENV{TESTSUITE_WRAPPER}" CACHE STRING "Command that prefixes every testsuite and blastest run")
 
-# One launcher per test command: TESTSUITE_WRAPPER replaces the cross-compiling
-# emulator, as make's TESTSUITE_WRAPPER does, so a command never gets two prefixes.
-if(TESTSUITE_WRAPPER)
-    set(_blis_launcher "${TESTSUITE_WRAPPER}")
-elseif(CMAKE_CROSSCOMPILING AND CMAKE_CROSSCOMPILING_EMULATOR)
+# Launcher determined at cmake time (for CMAKE_CROSSCOMPILING_EMULATOR) or at runtime
+# (for TESTSUITE_WRAPPER). One launcher per test command: TESTSUITE_WRAPPER replaces the
+# cross-compiling emulator, as make's TESTSUITE_WRAPPER does, so a command never gets two prefixes.
+if(CMAKE_CROSSCOMPILING AND CMAKE_CROSSCOMPILING_EMULATOR)
     list(JOIN CMAKE_CROSSCOMPILING_EMULATOR " " _blis_launcher)
 else()
     set(_blis_launcher "")
@@ -62,7 +63,7 @@ function(blis_register_blastest_tests)
                 NAME blastest-${drv}
                 COMMAND
                     ${CMAKE_COMMAND} -DEXE=${_exe} -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l}
-                    -DSCRATCH=${_scratch} -P ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
+                    -DSCRATCH=${_scratch} -DDRIVER_TARGET=$<TARGET_FILE:${drv}.x> -P ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
             )
             set_tests_properties(blastest-${drv} PROPERTIES LABELS "blastest")
         endforeach()

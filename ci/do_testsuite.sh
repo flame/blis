@@ -3,6 +3,10 @@
 set -e
 set -x
 
+# This script runs BLIS testsuite variants.
+# It detects whether the build was done with make (Makefile) or cmake (Ninja)
+# and uses the appropriate commands.
+
 export BLIS_JC_NT=1
 export BLIS_IC_NT=2
 export BLIS_JR_NT=1
@@ -10,34 +14,34 @@ export BLIS_IR_NT=1
 export BLIS_THREAD_IMPL="single"
 
 if [ "$TEST" = "FAST" -o "$TEST" = "ALL" ]; then
-	make T=1 testblis-fast
-	$DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+    ctest -R blis-test-fast --output-on-failure
+    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
 
-	for impl in $(echo $THR | sed 's/none//' | tr , ' '); do
-		export BLIS_THREAD_IMPL="$impl"
-		make T=1 testblis-fast
-		$DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
-	done
+    for impl in $(echo $THR | sed 's/none//' | tr , ' '); do
+        export BLIS_THREAD_IMPL="$impl"
+        ctest -R blis-test-fast --output-on-failure
+        $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+    done
 fi
 
 if [ "$TEST" = "MD" -o "$TEST" = "ALL" ]; then
-	make T=1 testblis-md
-	$DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+    ctest -R blis-test-md --output-on-failure
+    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
 fi
 
 if [ "$TEST" = "SALT" -o "$TEST" = "ALL" ]; then
-	# Disable multithreading within BLIS.
-	export BLIS_JC_NT=1 BLIS_IC_NT=1 BLIS_JR_NT=1 BLIS_IR_NT=1
-	make T=1 testblis-salt
-	$DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+    # Disable multithreading within BLIS.
+    export BLIS_JC_NT=1 BLIS_IC_NT=1 BLIS_JR_NT=1 BLIS_IR_NT=1
+    ctest -R blis-test-salt --output-on-failure
+    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
 fi
 
 if [ "$TEST" = "1" -o "$TEST" = "ALL" ]; then
-	make T=1 testblis
-	$DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
+    ctest -R blis-test --output-on-failure
+    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
 fi
 
 export BLIS_THREAD_IMPL="single"
-make T=1 testblas
+ctest -R blis-test-blas --output-on-failure
 $DIST_PATH/blastest/check-blastest.sh
 

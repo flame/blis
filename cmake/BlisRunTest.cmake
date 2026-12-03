@@ -18,6 +18,13 @@ if(NOT WORK_DIR)
 endif()
 
 set(_cmd "${EXE}" ${_args})
+
+# Support external TESTSUITE_WRAPPER environment variable (e.g., from do_sde.sh).
+# This allows runtime control of the launcher, overriding cmake-time configuration.
+if(DEFINED ENV{TESTSUITE_WRAPPER})
+    set(LAUNCHER "$ENV{TESTSUITE_WRAPPER}")
+endif()
+
 if(LAUNCHER)
     separate_arguments(_launch_list NATIVE_COMMAND "${LAUNCHER}")
     list(LENGTH _launch_list _launch_len)
