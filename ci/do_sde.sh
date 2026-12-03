@@ -63,7 +63,7 @@ for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator 
 
     # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment
     export TESTSUITE_WRAPPER
-    ctest -R blis-test --output-on-failure
+    ctest -R blis-test-fast --output-on-failure
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }

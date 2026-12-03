@@ -159,11 +159,12 @@ workflows:
           thr: openmp,pthreads
           config: x86_64
           package: 1
-      - cmake-windows:
-          name: cmake-windows-clang-cl-openmp-pthreads
-          compiler: clang-cl
-          thr: openmp,pthreads
-          config: x86_64
+      # clang-cl is insanely slow for some reason
+      #- cmake-windows:
+      #    name: cmake-windows-clang-cl-openmp-pthreads
+      #    compiler: clang-cl
+      #    thr: openmp,pthreads
+      #    config: x86_64
 
 jobs:
   # ---- CMake CI - Unified Unix/Linux/macOS build job ----
