@@ -254,26 +254,37 @@ jobs:
             echo "export CC=$CC" >> "$BASH_ENV"
             echo "export CXX=$CXX" >> "$BASH_ENV"
             if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
-            $SUDO apt-get update -qq 2>/dev/null || true
-            $SUDO apt-get install -y -qq gcc g++ clang libomp-dev ninja-build python3-pip << parameters.xcompile_packages >> 2>/dev/null || true
+            # Only use apt-get on Linux systems
+            if command -v apt-get >/dev/null; then
+              $SUDO apt-get update -qq 2>/dev/null || true
+              $SUDO apt-get install -y -qq gcc g++ clang libomp-dev ninja-build python3-pip << parameters.xcompile_packages >> 2>/dev/null || true
+            elif command -v brew >/dev/null; then
+              # macOS with Homebrew
+              brew install ninja 2>/dev/null || true
+            fi
 
       - run:
           name: Install cmake 4
           command: |
+            v="none"
             if command -v cmake >/dev/null; then
               v=$(cmake --version 2>/dev/null | head -1 || true)
-              case "$v" in
-                "cmake version 4"*) ;;
-                *)
+            fi
+
+            case "$v" in
+              "cmake version 4"*) ;;
+              *)
+                if command -v brew >/dev/null; then
+                  # macOS: use brew if available
+                  brew install cmake 2>/dev/null || true
+                else
+                  # Linux: use pip
                   if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
                   python3 -m pip install --user --quiet --break-system-packages cmake 2>/dev/null || true
                   echo "export PATH=$(python3 -m site --user-base)/bin:\$PATH" >> "$BASH_ENV"
-                  ;;
-              esac
-            else
-              python3 -m pip install --user --quiet --break-system-packages cmake 2>/dev/null || true
-              echo "export PATH=$(python3 -m site --user-base)/bin:\$PATH" >> "$BASH_ENV"
-            fi
+                fi
+                ;;
+            esac
 
       - when:
           condition: << parameters.xcompile_riscv >>
@@ -291,8 +302,6 @@ jobs:
             export DIST_PATH=.
             export OOT="<< parameters.oot >>"
             export CONF="<< parameters.config >>"
-            export CC="<< parameters.CC >>"
-            export CXX="<< parameters.CXX >>"
             export CONFIG="<< parameters.config >>"
 
             if [ $OOT -eq 1 ]; then
