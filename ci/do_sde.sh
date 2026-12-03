@@ -29,20 +29,6 @@ mv $SDE_DIRPATH/$SDE_TARBALL .
 
 tar xvf $SDE_TARBALL
 
-# Detect build system
-if [ -f "Makefile" ]; then
-    BUILD_SYSTEM="make"
-    make -j2 testsuite-bin blastest-bin
-elif [ -f "build.ninja" ]; then
-    BUILD_SYSTEM="cmake"
-    ctest --build-config Release --target blis-test-fast-bin --target blis-test-blas-bin
-else
-    echo "Error: Neither Makefile nor build.ninja found. Unknown build system."
-    exit 1
-fi
-
-echo "Detected build system: $BUILD_SYSTEM"
-
 for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator zen generic; do
     # The leading space is for stress testing
     export BLIS_ARCH_TYPE=" -1"
@@ -75,13 +61,9 @@ for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator 
         TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/$ARCH.def --"
     fi
 
-    if [ "$BUILD_SYSTEM" = "make" ]; then
-        make T=1 TESTSUITE_WRAPPER="$TESTSUITE_WRAPPER" check
-    else
-        # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment
-        export TESTSUITE_WRAPPER
-        ctest -R blis-test --output-on-failure
-    fi
+    # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment
+    export TESTSUITE_WRAPPER
+    ctest -R blis-test --output-on-failure
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }

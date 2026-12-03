@@ -117,15 +117,10 @@ for subconfig_spec in "${SUBCONFIGS[@]}"; do
     export TESTSUITE_WRAPPER="$TESTSUITE_WRAPPER"
 
     # Run tests with ctest
-    if [ -d "_build" ]; then
-        ctest --test-dir _build -R blis-test-fast --output-on-failure || {
-            echo "Tests failed for $subconfig"
-            exit 1
-        }
-    else
-        echo "Build directory _build not found. Expected build to be completed before running tests."
+    ctest -R blis-test-fast --output-on-failure || {
+        echo "Tests failed for $subconfig"
         exit 1
-    fi
+    }
 
     # Verify the correct configuration was used (for family configurations)
     if [ "$IS_FAMILY" -eq 1 ]; then

@@ -143,7 +143,7 @@ workflows:
           cc: clang
           cxx: clang++
           thr: pthreads
-          config: x86_64
+          config: firestorm
           test: fast
           package: 1
 
@@ -326,9 +326,8 @@ jobs:
               CMAKE_OPTS="$CMAKE_OPTS -DBLIS_ENABLE_SHARED=OFF"
             fi
             if [[ "<< parameters.bld >>" == *"broadcast-cflags"* ]]; then
-              BLIS_CFLAGS="-DBLIS_BBM_s=2 -DBLIS_BBM_d=2 -DBLIS_BBM_c=2 -DBLIS_BBM_z=2"
-              BLIS_CFLAGS="$BLIS_CFLAGS -DBLIS_BBN_s=4 -DBLIS_BBN_d=4 -DBLIS_BBN_c=4 -DBLIS_BBN_z=4"
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_C_FLAGS='$BLIS_CFLAGS'"
+              BLIS_CFLAGS="-DBLIS_BBM_s=2 -DBLIS_BBM_d=2 -DBLIS_BBM_c=2 -DBLIS_BBM_z=2 -DBLIS_BBN_s=4 -DBLIS_BBN_d=4 -DBLIS_BBN_c=4 -DBLIS_BBN_z=4"
+              CMAKE_OPTS="$CMAKE_OPTS '-DCMAKE_C_FLAGS=$BLIS_CFLAGS'"
             fi
 
             # Handle LDFLAGS
@@ -474,7 +473,7 @@ jobs:
                 name: Install gcc toolchain (MinGW/UCRT64)
                 command: |
                   choco install msys2
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libomp'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; pacman-key --init; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libomp'
 
             - run:
                 name: Upgrade cmake if needed
@@ -489,7 +488,7 @@ jobs:
             - run:
                 name: Test (fast)
                 command: |
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=$PWD/_build/lib:/ucrt64/bin:/usr/bin:/bin:$PATH; ctest --test-dir _build -R blis-test-fast --output-on-failure'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=$PWD/_build/lib:/ucrt64/bin:/usr/bin:/bin:$PATH; cd _build; ctest -R blis-test-fast --output-on-failure'
 
       - when:
           condition:
@@ -525,7 +524,8 @@ jobs:
                   @echo off
                   call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
                   set "PATH=%CD%\_build\lib;%PATH%"
-                  ctest --test-dir _build -R blis-test-fast --output-on-failure || exit /b 1
+                  cd _build
+                  ctest -R blis-test-fast --output-on-failure || exit /b 1
                   "@ | Set-Content -Path _step.cmd -Encoding ascii
                   cmd /c _step.cmd
                   exit $LASTEXITCODE
@@ -538,6 +538,7 @@ jobs:
                 command: |
                   $thr = "<< parameters.thr >>" -replace ',', '-'
                   $tarball = "blis-<< parameters.config >>-<< parameters.compiler >>-${thr}.tar.gz"
+                  ctest --install _build --output-on-failure || { Write-Error "Install failed"; exit 1 }
                   if (Test-Path _install) {
                     cd _install
                     tar -czf "..\$tarball" .
