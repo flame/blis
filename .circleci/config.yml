@@ -300,14 +300,14 @@ jobs:
             # Handle RISC-V cross-compiler paths
             if [ -n "$RISCV_TOOLCHAIN" ]; then
               if [ "$CONFIG" = "rv64iv" ]; then
-                export CC="$DIST_PATH/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-gcc"
-                export CXX="$DIST_PATH/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-g++"
+                export CC="$(pwd)/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-gcc"
+                export CXX="$(pwd)/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-g++"
               elif [ "$CONFIG" = "rv32iv" ]; then
-                export CC="$DIST_PATH/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-gcc"
-                export CXX="$DIST_PATH/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-g++"
+                export CC="$(pwd)/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-gcc"
+                export CXX="$(pwd)/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-g++"
               elif [ "$CONFIG" = "sifive_x280" ]; then
-                export CC="$DIST_PATH/../toolchain/riscv/bin/clang"
-                export CXX="$DIST_PATH/../toolchain/riscv/bin/clang++"
+                export CC="$(pwd)/../toolchain/riscv/bin/clang"
+                export CXX="$(pwd)/../toolchain/riscv/bin/clang++"
               fi
             fi
 
@@ -490,7 +490,7 @@ jobs:
             - run:
                 name: Test (fast)
                 command: |
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=$PWD/_build/lib:/ucrt64/bin:/usr/bin:/bin:$PATH; cd _build; ctest -R blis-test-fast --output-on-failure'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=$PWD/_build/lib:/ucrt64/bin:/usr/bin:/bin:$PATH; cd _build; ctest -R blis-test-fast -V | tee output.testsuite'
 
       - when:
           condition:
@@ -527,7 +527,7 @@ jobs:
                   call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
                   set "PATH=%CD%\_build\lib;%PATH%"
                   cd _build
-                  ctest -R blis-test-fast --output-on-failure || exit /b 1
+                  ctest -R blis-test-fast -V > output.testsuite || exit /b 1
                   "@ | Set-Content -Path _step.cmd -Encoding ascii
                   cmd /c _step.cmd
                   exit $LASTEXITCODE
@@ -540,7 +540,7 @@ jobs:
                 command: |
                   $thr = "<< parameters.thr >>" -replace ',', '-'
                   $tarball = "blis-<< parameters.config >>-<< parameters.compiler >>-${thr}.tar.gz"
-                  ctest --install _build --output-on-failure || { Write-Error "Install failed"; exit 1 }
+                  ctest --install _build
                   if (Test-Path _install) {
                     cd _install
                     tar -czf "..\$tarball" .

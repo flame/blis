@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 set -x
 
 SDE_VERSION=sde-external-8.69.1-2021-07-18-lin
@@ -63,7 +63,7 @@ for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator 
 
     # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment
     export TESTSUITE_WRAPPER
-    ctest -R blis-test-fast --output-on-failure
+    ctest -R blis-test-fast -V | tee output.testsuite
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }

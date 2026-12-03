@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 set -x
 
 # This script runs the BLIS testsuite under various QEMU emulators for cross-compiled targets.
@@ -117,10 +117,7 @@ for subconfig_spec in "${SUBCONFIGS[@]}"; do
     export TESTSUITE_WRAPPER="$TESTSUITE_WRAPPER"
 
     # Run tests with ctest
-    ctest -R blis-test-fast --output-on-failure || {
-        echo "Tests failed for $subconfig"
-        exit 1
-    }
+    ctest -R blis-test-fast -V | tee output.testsuite
 
     # Verify the correct configuration was used (for family configurations)
     if [ "$IS_FAMILY" -eq 1 ]; then
