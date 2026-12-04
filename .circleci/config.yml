@@ -13,19 +13,13 @@ orbs:
 executors:
   linux: # Docker using the Base Convenience Image
     docker:
-      - image: cimg/base:2024.10
-  linuxnew: # Docker using the Base Convenience Image
-    docker:
-      - image: cimg/base:current-22.04
-  linuxnoble: # Docker using Ubuntu 24.04 for newer cross-architecture tooling
-    docker:
-      - image: cimg/base:current-24.04
+      - image: cimg/base:current-26.04
   macos: # macos executor running Xcode
     macos:
-      xcode: 16.4.0
+      xcode: 27.3
   linuxvm: # executor type
     machine:
-      image: ubuntu-2204:current
+      image: ubuntu-2604:current
 
 workflows:
   build:
@@ -34,7 +28,7 @@ workflows:
       # Linux/macOS cmake builds: parameterized job called with specific configs
       - cmake-unix:
           name: cmake-linux-gcc-openmp-pthreads
-          executor: linuxnoble
+          executor: linux
           cc: gcc
           cxx: g++
           thr: openmp,pthreads
@@ -43,7 +37,7 @@ workflows:
           package: 1
       - cmake-unix:
           name: cmake-linux-clang-openmp-pthreads
-          executor: linuxnoble
+          executor: linux
           cc: clang
           cxx: clang++
           thr: openmp,pthreads
@@ -66,7 +60,7 @@ workflows:
       # generic_broadcast config
       - cmake-unix:
           name: cmake-linux-generic-broadcast
-          executor: linuxnoble
+          executor: linux
           cc: gcc
           cxx: g++
           thr: single
@@ -77,7 +71,7 @@ workflows:
       # s390x cross-compilation
       - cmake-unix:
           name: cmake-linux-s390x-z15
-          executor: linuxnoble
+          executor: linux
           cc: s390x-linux-gnu-gcc
           cxx: s390x-linux-gnu-g++
           config: z15
@@ -88,7 +82,7 @@ workflows:
       # ARM cross-compilation targets
       - cmake-unix:
           name: cmake-linux-arm-arm32
-          executor: linuxnoble
+          executor: linux
           cc: arm-linux-gnueabihf-gcc
           cxx: arm-linux-gnueabihf-g++
           config: arm32
@@ -97,20 +91,20 @@ workflows:
           xcompile_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-system-arm qemu-user
       - cmake-unix:
           name: cmake-linux-arm-arm64
-          executor: linuxnoble
-          cc: aarch64-linux-gnu-gcc-10
-          cxx: aarch64-linux-gnu-g++-10
+          executor: linux
+          cc: aarch64-linux-gnu-gcc
+          cxx: aarch64-linux-gnu-g++
           config: arm64
           test: fast
           thr: openmp,pthreads
           qemu: 1
-          xcompile_packages: gcc-10-aarch64-linux-gnu g++-10-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user
+          xcompile_packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user
           package: 1
 
       # RISC-V cross-compilation targets
       - cmake-unix:
           name: cmake-linux-riscv-rv64iv
-          executor: linuxnoble
+          executor: linux
           cc: riscv64
           config: rv64iv
           test: fast
@@ -119,7 +113,7 @@ workflows:
           xcompile_riscv: 1
       - cmake-unix:
           name: cmake-linux-riscv-rv32iv
-          executor: linuxnoble
+          executor: linux
           cc: riscv32
           config: rv32iv
           test: fast
@@ -128,7 +122,7 @@ workflows:
           xcompile_riscv: 1
       - cmake-unix:
           name: cmake-linux-riscv-sifive-x280
-          executor: linuxnoble
+          executor: linux
           cc: riscv-sifive
           config: sifive_x280
           test: fast
@@ -177,7 +171,7 @@ jobs:
     parameters:
       executor:
         type: executor
-        default: linuxnoble
+        default: linux
       cc:
         type: string
         default: gcc

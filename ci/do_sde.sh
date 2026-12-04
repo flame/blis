@@ -29,13 +29,11 @@ mv $SDE_DIRPATH/$SDE_TARBALL .
 
 tar xvf $SDE_TARBALL
 
-for ARCH in penryn sandybridge haswell skx knl piledriver steamroller excavator zen generic; do
+for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen generic; do
     # The leading space is for stress testing
     export BLIS_ARCH_TYPE=" -1"
 
-    if [ "$ARCH" = "knl" ]; then
-        TESTSUITE_WRAPPER="$SDE -knl --"
-    elif [ "$ARCH" = "penryn" ]; then
+    if [ "$ARCH" = "penryn" ]; then
         # The penryn.def file causes glibc to complain about missing x86-64-v3
         # support on modern OSes (e.g. RHEL10, Ubuntu 26.04). Instead, use the
         # CPUID values for haswell, but force BLIS to use the penryn configuration.

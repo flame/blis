@@ -271,7 +271,9 @@ typedef struct test_ops_s
 
 	// level-3 micro-kernels
 	test_op_t gemm_ukr;
+	test_op_t gemm_ukr_nan;
 	test_op_t gemmsup_ukr;
+	test_op_t gemmsup_ukr_nan;
 	test_op_t trsm_ukr;
 	test_op_t gemmtrsm_ukr;
 
@@ -550,7 +552,9 @@ char libblis_test_proj_dtchar_to_precchar( char dt_char );
 
 // Level-3 micro-kernels
 #include "test_gemm_ukr.h"
+#include "test_gemm_ukr_nan.h"
 #include "test_gemmsup_ukr.h"
+#include "test_gemmsup_ukr_nan.h"
 #include "test_trsm_ukr.h"
 #include "test_gemmtrsm_ukr.h"
 

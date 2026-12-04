@@ -345,7 +345,9 @@ void libblis_test_level2_ops( thread_data_t* tdata, test_params_t* params, test_
 void libblis_test_level3_ukrs( thread_data_t* tdata, test_params_t* params, test_ops_t* ops )
 {
 	libblis_test_gemm_ukr( tdata, params, &(ops->gemm_ukr) );
+	libblis_test_gemm_ukr_nan( tdata, params, &(ops->gemm_ukr_nan) );
 	libblis_test_gemmsup_ukr( tdata, params, &(ops->gemmsup_ukr) );
+	libblis_test_gemmsup_ukr_nan( tdata, params, &(ops->gemmsup_ukr_nan) );
 	libblis_test_trsm_ukr( tdata, params, &(ops->trsm_ukr) );
 	libblis_test_gemmtrsm_ukr( tdata, params, &(ops->gemmtrsm_ukr) );
 }
@@ -447,7 +449,9 @@ void libblis_test_read_ops_file( char* input_filename, test_ops_t* ops )
 
 	// Level-3 micro-kernels
 	libblis_test_read_op_info( ops, input_stream, BLIS_NOID, BLIS_TEST_DIMS_K,   0, &(ops->gemm_ukr) );
+	libblis_test_read_op_info( ops, input_stream, BLIS_NOID, BLIS_TEST_DIMS_K,   0, &(ops->gemm_ukr_nan) );
 	libblis_test_read_op_info( ops, input_stream, BLIS_NOID, BLIS_TEST_DIMS_K,   0, &(ops->gemmsup_ukr) );
+	libblis_test_read_op_info( ops, input_stream, BLIS_NOID, BLIS_TEST_DIMS_K,   0, &(ops->gemmsup_ukr_nan) );
 	libblis_test_read_op_info( ops, input_stream, BLIS_NOID, BLIS_TEST_NO_DIMS,  1, &(ops->trsm_ukr) );
 	libblis_test_read_op_info( ops, input_stream, BLIS_NOID, BLIS_TEST_DIMS_K,   1, &(ops->gemmtrsm_ukr) );
 
