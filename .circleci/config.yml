@@ -416,6 +416,10 @@ jobs:
           name: Install
           command: cmake --install _build
 
+      - run:
+          name: Collect output files
+          command: cd _build && tar -czf output.testsuite.tar.gz output.testsuite* || true
+
       - when:
           condition: << parameters.package >>
           steps:
@@ -432,11 +436,13 @@ jobs:
                   ls -lh $TARBALL
 
             - store_artifacts:
-                path: blis-<< parameters.config >>-<< parameters.cc >>-*.tar.gz
+                path: blis-<< parameters.config >>-<< parameters.cc >>-openmp-pthreads.tar.gz
+
+            - store_artifacts:
+                path: blis-<< parameters.config >>-<< parameters.cc >>-pthreads.tar.gz
 
       - store_artifacts:
-          path: _build/output.testsuite*
-          destination: testsuite-output
+          path: _build/output.testsuite.tar.gz
 
   # ---- CMake Windows build job ----
   # Parameterized job supporting: gcc (MinGW), clang+MSVC, clang-cl, threading modes
@@ -477,7 +483,7 @@ jobs:
                 name: Install gcc toolchain (MinGW/UCRT64)
                 command: |
                   choco install msys2
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; curl -O https://repo.msys2.org/msys/x86_64/msys2-keyring-r21.b39fb11-1-any.pkg.tar.xz; pacman -U msys2-keyring-r21.b39fb11-1-any.pkg.tar.xz; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libomp'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; pacman-key --init; pacman-key --populate msys2; curl -O https://repo.msys2.org/msys/x86_64/msys2-keyring-r21.b39fb11-1-any.pkg.tar.xz; pacman -U msys2-keyring-r21.b39fb11-1-any.pkg.tar.xz; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libomp'
 
             - run:
                 name: Upgrade cmake if needed
@@ -530,6 +536,7 @@ jobs:
                   set "PATH=%CD%\_build\lib;%PATH%"
                   cd _build
                   dir lib
+                  depends.exe testsuite\test_libblis.x.exe
                   ctest -R blis-test-fast -V > output.testsuite || exit /b 1
                   "@ | Set-Content -Path _step.cmd -Encoding ascii
                   cmd /c _step.cmd
@@ -555,7 +562,7 @@ jobs:
                   }
 
             - store_artifacts:
-                path: blis-<< parameters.config >>-<< parameters.compiler >>-*.tar.gz
+                path: blis-<< parameters.config >>-<< parameters.compiler >>-openmp-pthreads.tar.gz
 
       - store_artifacts:
           path: _build/output.testsuite
