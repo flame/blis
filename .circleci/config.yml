@@ -413,6 +413,7 @@ jobs:
       - run:
           name: Collect output files
           command: cd _build && tar -czf output.testsuite.tar.gz output.testsuite* || true
+          when: always
 
       - when:
           condition: << parameters.package >>
