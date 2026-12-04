@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 set -x
 
 SDE_VERSION=sde-external-8.69.1-2021-07-18-lin
@@ -28,8 +28,6 @@ git clone $CI_UTILS_URL
 mv $SDE_DIRPATH/$SDE_TARBALL .
 
 tar xvf $SDE_TARBALL
-
-make -j2 testsuite-bin blastest-bin
 
 for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen generic; do
     # The leading space is for stress testing
@@ -67,7 +65,9 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
         TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/$ARCH.def --"
     fi
 
-    make T=1 TESTSUITE_WRAPPER="$TESTSUITE_WRAPPER" check
+    # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment
+    export TESTSUITE_WRAPPER
+    ctest -R blis-test-fast -V | tee output.testsuite
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }
@@ -77,5 +77,7 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
         echo "    Got: $CONFIG"
         exit 1
     fi
+
+    mv output.testsuite output.testsuite.$ARCH
 done
 
