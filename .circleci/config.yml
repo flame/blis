@@ -101,7 +101,9 @@ workflows:
           xcompile_packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user
           package: 1
 
-      # RISC-V cross-compilation targets
+      # RISC-V cross-compilation targets. Tests run under QEMU user mode;
+      # qemu_cpu is the emulated CPU (QEMU's -cpu). vext_spec=v1.0,v=true
+      # enables the ratified vector extension, which QEMU leaves off by default.
       - cmake-unix:
           name: cmake-linux-riscv-rv64iv
           executor: linux
@@ -111,6 +113,8 @@ workflows:
           bld: --disable-shared
           ldflags: -static
           xcompile_riscv: 1
+          # VLEN=128, the smallest the V spec allows; the rviv kernels read VLEN at run time.
+          qemu_cpu: rv64,vext_spec=v1.0,v=true,vlen=128
       - cmake-unix:
           name: cmake-linux-riscv-rv32iv
           executor: linux
@@ -120,6 +124,8 @@ workflows:
           bld: --disable-shared
           ldflags: -static
           xcompile_riscv: 1
+          # VLEN=128, the smallest the V spec allows; the rviv kernels read VLEN at run time.
+          qemu_cpu: rv32,vext_spec=v1.0,v=true,vlen=128
       - cmake-unix:
           name: cmake-linux-riscv-sifive-x280
           executor: linux
@@ -129,6 +135,9 @@ workflows:
           bld: --disable-shared
           ldflags: -static
           xcompile_riscv: 1
+          # VLEN=512 is required: config/sifive_x280/make_defs.mk builds with
+          # -march=..._zvl512b, which lets the compiler assume VLEN >= 512.
+          qemu_cpu: rv64,vext_spec=v1.0,v=true,vlen=512
 
       # macOS, Apple clang
       - cmake-unix:
@@ -220,6 +229,10 @@ jobs:
         type: integer
         default: 0
         description: "Special handling for RISC-V cross-compilation"
+      qemu_cpu:
+        type: string
+        default: ''
+        description: "RISC-V only: QEMU -cpu value for running the tests (rv32,... or rv64,...)"
       package:
         type: integer
         default: 0
@@ -278,15 +291,19 @@ jobs:
                   export RISCV_TOOLCHAIN=1
                   echo "export RISCV_TOOLCHAIN=1" >> "$BASH_ENV"
                   # The tests run the RISC-V binaries under the QEMU that
-                  # do_riscv.sh unpacked (same wrappers as master's make CI).
-                  # Absolute path: the test runners execute from other dirs.
-                  QEMU_DIR="$(cd .. && pwd)/toolchain"
-                  case "<< parameters.config >>" in
-                    rv64iv) WRAPPER="$QEMU_DIR/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000" ;;
-                    rv32iv) WRAPPER="$QEMU_DIR/qemu-riscv32 -cpu rv32,vext_spec=v1.0,v=true,vlen=128 -B 0x100000" ;;
-                    sifive_x280) WRAPPER="$QEMU_DIR/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=512 -B 0x100000" ;;
-                    *) echo "no QEMU wrapper for << parameters.config >>"; exit 1 ;;
+                  # do_riscv.sh unpacked, emulating the job's qemu_cpu. The
+                  # rv32/rv64 prefix picks qemu-riscv32 or qemu-riscv64.
+                  # -B 0x100000 (guest base address) is carried over from
+                  # master's make CI. Absolute path: the test runners
+                  # execute from other directories.
+                  QEMU_CPU="<< parameters.qemu_cpu >>"
+                  case "$QEMU_CPU" in
+                    rv32,*) QEMU=qemu-riscv32 ;;
+                    rv64,*) QEMU=qemu-riscv64 ;;
+                    *) echo "qemu_cpu must start with rv32, or rv64, (got '$QEMU_CPU')"; exit 1 ;;
                   esac
+                  WRAPPER="$(cd .. && pwd)/toolchain/$QEMU -cpu $QEMU_CPU -B 0x100000"
+                  echo "TESTSUITE_WRAPPER=$WRAPPER"
                   echo "export TESTSUITE_WRAPPER=\"$WRAPPER\"" >> "$BASH_ENV"
 
       - run:

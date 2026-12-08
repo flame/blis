@@ -20,29 +20,9 @@ fi
 
 # Set up QEMU binary, toolchain path, and sub-configurations based on architecture
 case "$BLIS_CONFIG" in
-    rv64iv)
-        QEMU=$DIST_PATH/../toolchain/qemu-riscv64
-        TOOLCHAIN=""
-        SUBCONFIGS=(
-            "rv64iv:rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000"
-        )
-        IS_FAMILY=0
-        ;;
-    rv32iv)
-        QEMU=$DIST_PATH/../toolchain/qemu-riscv64
-        TOOLCHAIN=""
-        SUBCONFIGS=(
-            "rv32iv:rv32,vext_spec=v1.0,v=true,vlen=128 -B 0x100000"
-        )
-        IS_FAMILY=0
-        ;;
-    sifive_x280)
-        QEMU=$DIST_PATH/../toolchain/qemu-riscv64
-        TOOLCHAIN=""
-        SUBCONFIGS=(
-            "sifive_x280:rv64,vext_spec=v1.0,v=true,vlen=512 -B 0x100000"
-        )
-        IS_FAMILY=0
+    rv32iv|rv64iv|sifive_x280)
+        echo "RISC-V tests run via ci/do_testsuite.sh with TESTSUITE_WRAPPER (job parameter qemu_cpu in .circleci/config.yml)." >&2
+        exit 1
         ;;
     arm64)
         QEMU="qemu-aarch64"
