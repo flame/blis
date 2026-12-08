@@ -1,11 +1,16 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 set -x
+
+# Source tree root, derived from this script's location. CI runs this from the
+# CMake build directory, so a relative or inherited DIST_PATH is not reliable.
+DIST_PATH=$(cd "$(dirname "$0")/.." && pwd)
 
 SDE_VERSION=sde-external-8.69.1-2021-07-18-lin
 SDE_TARBALL=$SDE_VERSION.tar.bz2
-SDE=$SDE_VERSION/sde64
+# Absolute, since ctest runs the wrapper from its own working directory.
+SDE=$PWD/$SDE_VERSION/sde64
 
 #
 # This doesn't seem to be necessary anymore
@@ -28,8 +33,6 @@ git clone $CI_UTILS_URL
 mv $SDE_DIRPATH/$SDE_TARBALL .
 
 tar xvf $SDE_TARBALL
-
-make -j2 testsuite-bin blastest-bin
 
 for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen generic; do
     # The leading space is for stress testing
@@ -67,7 +70,11 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
         TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/$ARCH.def --"
     fi
 
-    make T=1 TESTSUITE_WRAPPER="$TESTSUITE_WRAPPER" check
+    # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment.
+    # --no-tests=error and the anchored name: a name that matches nothing
+    # must fail instead of passing vacuously (as in do_testsuite.sh).
+    export TESTSUITE_WRAPPER
+    ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }
@@ -77,5 +84,12 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
         echo "    Got: $CONFIG"
         exit 1
     fi
+
+    mv output.testsuite output.testsuite.$ARCH
+
+    # BLAS test drivers, as master's "make check" ran them under SDE. Each
+    # ctest test (cmake/BlisRunBlastest.cmake) runs one driver under
+    # TESTSUITE_WRAPPER and fails on its "****"/FAIL markers.
+    ctest --no-tests=error -L '^blastest$' -V | tee output.testsuite.blastest-$ARCH
 done
 
