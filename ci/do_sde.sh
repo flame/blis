@@ -3,9 +3,14 @@
 set -eo pipefail
 set -x
 
+# Source tree root, derived from this script's location. CI runs this from the
+# CMake build directory, so a relative or inherited DIST_PATH is not reliable.
+DIST_PATH=$(cd "$(dirname "$0")/.." && pwd)
+
 SDE_VERSION=sde-external-8.69.1-2021-07-18-lin
 SDE_TARBALL=$SDE_VERSION.tar.bz2
-SDE=$SDE_VERSION/sde64
+# Absolute, since ctest runs the wrapper from its own working directory.
+SDE=$PWD/$SDE_VERSION/sde64
 
 #
 # This doesn't seem to be necessary anymore

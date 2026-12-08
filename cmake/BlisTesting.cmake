@@ -38,7 +38,10 @@ function(blis_register_testsuite_tests)
         set_tests_properties(blis-test-${name} PROPERTIES LABELS "${name}")
         if(WIN32)
             # The testsuite links the shared library on Windows; add its dir to PATH.
-            set_tests_properties(blis-test-${name} PROPERTIES ENVIRONMENT "PATH=${PROJECT_BINARY_DIR}/lib\;$ENV{PATH}")
+            # Escape the ';' separators in PATH: ENVIRONMENT is a list, so an
+            # unescaped ';' would split PATH and drop every entry after the first.
+            string(REPLACE ";" "\\;" _blis_path "$ENV{PATH}")
+            set_tests_properties(blis-test-${name} PROPERTIES ENVIRONMENT "PATH=${PROJECT_BINARY_DIR}/lib\;${_blis_path}")
         endif()
     endforeach()
 endfunction()

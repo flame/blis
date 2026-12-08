@@ -393,13 +393,6 @@ jobs:
                 command: cd _build && ../ci/do_sde.sh
 
       - when:
-          condition: << parameters.level0 >>
-          steps:
-            - run:
-                name: Run LEVEL0 tests
-                command: cd _build && ../ci/do_level0.sh
-
-      - when:
           condition: << parameters.qemu >>
           steps:
             - run:
@@ -409,6 +402,15 @@ jobs:
       - run:
           name: Install
           command: cmake --install _build
+
+      # LEVEL0 builds test/level0 with its Makefile against the installed
+      # BLIS (BLIS_INSTALL_PATH), so it must run after Install.
+      - when:
+          condition: << parameters.level0 >>
+          steps:
+            - run:
+                name: Run LEVEL0 tests
+                command: cd _build && ../ci/do_level0.sh
 
       - run:
           name: Collect output files
@@ -478,7 +480,7 @@ jobs:
                 name: Install gcc toolchain (MinGW/UCRT64)
                 command: |
                   choco install msys2
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; stop_gpg() { gpgconf --homedir /etc/pacman.d/gnupg --kill all || true; }; trap stop_gpg EXIT; pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libgomp mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python'
 
             - run:
                 name: Upgrade cmake if needed
@@ -488,7 +490,7 @@ jobs:
             - run:
                 name: Configure + build (MinGW gcc)
                 command: |
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; cmake -S . -B _build -G Ninja -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING='<< parameters.thr >>' -DBLIS_ENABLE_CBLAS=ON; cmake --build _build -j 4'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; cmake -S . -B _build -G Ninja -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING=<< parameters.thr >> -DBLIS_ENABLE_CBLAS=ON; cmake --build _build -j 4'
 
             - run:
                 name: Test (fast)
@@ -531,6 +533,7 @@ jobs:
                   set "PATH=%CD%\_build\lib;%PATH%"
                   dir _build\lib
                   dumpbin.exe /imports _build\testsuite\test_libblis.x.exe
+                  dumpbin.exe /dependents _build\lib\libblis.4.dll
                   ctest --test-dir _build -R blis-test-fast -V > _build/output.testsuite || exit /b 1
                   "@ | Set-Content -Path _step.cmd -Encoding ascii
                   cmd /c _step.cmd
@@ -544,7 +547,7 @@ jobs:
                 command: |
                   $thr = "<< parameters.thr >>" -replace ',', '-'
                   $tarball = "blis-<< parameters.config >>-<< parameters.compiler >>-${thr}.tar.gz"
-                  ctest --install _build
+                  cmake --install _build --prefix _install
                   if (Test-Path _install) {
                     cd _install
                     tar -czf "..\$tarball" .
