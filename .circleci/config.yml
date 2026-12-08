@@ -277,6 +277,17 @@ jobs:
                   ./ci/do_riscv.sh "<< parameters.config >>"
                   export RISCV_TOOLCHAIN=1
                   echo "export RISCV_TOOLCHAIN=1" >> "$BASH_ENV"
+                  # The tests run the RISC-V binaries under the QEMU that
+                  # do_riscv.sh unpacked (same wrappers as master's make CI).
+                  # Absolute path: the test runners execute from other dirs.
+                  QEMU_DIR="$(cd .. && pwd)/toolchain"
+                  case "<< parameters.config >>" in
+                    rv64iv) WRAPPER="$QEMU_DIR/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000" ;;
+                    rv32iv) WRAPPER="$QEMU_DIR/qemu-riscv32 -cpu rv32,vext_spec=v1.0,v=true,vlen=128 -B 0x100000" ;;
+                    sifive_x280) WRAPPER="$QEMU_DIR/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=512 -B 0x100000" ;;
+                    *) echo "no QEMU wrapper for << parameters.config >>"; exit 1 ;;
+                  esac
+                  echo "export TESTSUITE_WRAPPER=\"$WRAPPER\"" >> "$BASH_ENV"
 
       - run:
           name: Configure
@@ -308,45 +319,47 @@ jobs:
             fi
 
             # Build cmake options
-            CMAKE_OPTS="-G Ninja"
-            CMAKE_OPTS="$CMAKE_OPTS -DBLIS_CONFIG=$CONF"
-            CMAKE_OPTS="$CMAKE_OPTS -DBLIS_THREADING='<< parameters.thr >>'"
-            CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_INSTALL_PREFIX=$PWD/_install"
-            CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_C_COMPILER=$CC"
-            CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_CXX_COMPILER=$CXX"
+            # An array, so values with spaces (C flags, linker flags, the
+            # emulator command) reach cmake as one argument without quotes.
+            CMAKE_OPTS=(-G Ninja)
+            CMAKE_OPTS+=("-DBLIS_CONFIG=$CONF")
+            CMAKE_OPTS+=("-DBLIS_THREADING=<< parameters.thr >>")
+            CMAKE_OPTS+=("-DCMAKE_INSTALL_PREFIX=$PWD/_install")
+            CMAKE_OPTS+=("-DCMAKE_C_COMPILER=$CC")
+            CMAKE_OPTS+=("-DCMAKE_CXX_COMPILER=$CXX")
             if [[ -n "$FC" ]]; then
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_Fortran_COMPILER=$FC"
+              CMAKE_OPTS+=("-DCMAKE_Fortran_COMPILER=$FC")
             fi
 
             # Handle build options
             if [[ "<< parameters.bld >>" == *"disable-shared"* ]]; then
-              CMAKE_OPTS="$CMAKE_OPTS -DBLIS_ENABLE_SHARED=OFF"
+              CMAKE_OPTS+=("-DBLIS_ENABLE_SHARED=OFF")
             fi
             if [[ "<< parameters.bld >>" == *"broadcast-cflags"* ]]; then
               BLIS_CFLAGS="-DBLIS_BBM_s=2 -DBLIS_BBM_d=2 -DBLIS_BBM_c=2 -DBLIS_BBM_z=2 -DBLIS_BBN_s=4 -DBLIS_BBN_d=4 -DBLIS_BBN_c=4 -DBLIS_BBN_z=4"
-              CMAKE_OPTS="$CMAKE_OPTS '-DCMAKE_C_FLAGS=$BLIS_CFLAGS'"
+              CMAKE_OPTS+=("-DCMAKE_C_FLAGS=$BLIS_CFLAGS")
             fi
 
             # Handle LDFLAGS
             if [ -n "<< parameters.ldflags >>" ]; then
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_EXE_LINKER_FLAGS='<< parameters.ldflags >>'"
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_SHARED_LINKER_FLAGS='<< parameters.ldflags >>'"
+              CMAKE_OPTS+=("-DCMAKE_EXE_LINKER_FLAGS=<< parameters.ldflags >>")
+              CMAKE_OPTS+=("-DCMAKE_SHARED_LINKER_FLAGS=<< parameters.ldflags >>")
             fi
 
             # Handle cross-compilation
             if [ -n "<< parameters.xcompile_emulator >>" ]; then
               # How much of this is actually needed?
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_CROSSCOMPILING_EMULATOR='<< parameters.xcompile_emulator >>'"
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_SYSTEM_NAME=Linux"
+              CMAKE_OPTS+=("-DCMAKE_CROSSCOMPILING_EMULATOR=<< parameters.xcompile_emulator >>")
+              CMAKE_OPTS+=("-DCMAKE_SYSTEM_NAME=Linux")
               if [[ "$CONFIG" == *"arm"* ]]; then
-                CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_SYSTEM_PROCESSOR=arm"
+                CMAKE_OPTS+=("-DCMAKE_SYSTEM_PROCESSOR=arm")
               elif [[ "$CONFIG" == *"s390x"* ]] || [[ "$CONFIG" == "z15" ]]; then
-                CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_SYSTEM_PROCESSOR=s390x"
+                CMAKE_OPTS+=("-DCMAKE_SYSTEM_PROCESSOR=s390x")
               fi
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER"
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY"
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY"
-              CMAKE_OPTS="$CMAKE_OPTS -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY"
+              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER")
+              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY")
+              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY")
+              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY")
             fi
 
             echo "Configuration:"
@@ -356,30 +369,23 @@ jobs:
             echo "THREADING         = << parameters.thr >>"
             echo "LDFLAGS           = << parameters.ldflags >>"
             echo "BLD               = << parameters.bld >>"
-            echo "CMAKE_OPTS        = $CMAKE_OPTS"
+            echo "CMAKE_OPTS        = ${CMAKE_OPTS[*]}"
             echo ""
             echo "Configuring with cmake..."
-            cmake $CMAKE_OPTS -S $DIST_PATH -B _build
+            cmake "${CMAKE_OPTS[@]}" -S "$DIST_PATH" -B _build
 
       - run:
           name: Build
           command: cmake --build _build -j 4
 
-      - when:
-          condition:
-            equal: [ "all", << parameters.test >> ]
-          steps:
-            - run:
-                name: Run full testsuite
-                command: ctest --test-dir _build -R 'blis-test-(fast|mixed|salt)' --output-on-failure
-
+      # Native jobs (and RISC-V, via TESTSUITE_WRAPPER) run the testsuite and
+      # the BLAS test drivers here; test: all also covers mixed, salt and full.
+      # SDE and QEMU jobs run their own per-(sub)configuration loops below.
       - when:
           condition:
             and:
-              - not:
-                  condition: << parameters.sde >>
-              - not:
-                  condition: << parameters.qemu >>
+              - not: << parameters.sde >>
+              - not: << parameters.qemu >>
           steps:
             - run:
                 name: Run testsuite
