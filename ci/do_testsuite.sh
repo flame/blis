@@ -14,12 +14,13 @@ set -x
 #
 # Every ctest call uses --no-tests=error so that a test-name or label that
 # matches nothing fails instead of passing vacuously.
+#
+# testsuite/check-blistest.sh is not called: the ctest runner
+# (cmake/BlisRunTest.cmake) already fails a test that exits non-zero, lacks
+# "Exiting normally" or prints "FAILURE", and with pipefail that fails this script.
 
 TEST=$(echo "$1" | tr '[:lower:]' '[:upper:]')
 THR=$2
-
-# Source tree root, derived from this script's location (as in do_sde.sh).
-DIST_PATH=$(cd "$(dirname "$0")/.." && pwd)
 
 case "$TEST" in
     0)
@@ -41,7 +42,6 @@ export BLIS_THREAD_IMPL="single"
 
 if [ "$TEST" = "FAST" -o "$TEST" = "ALL" ]; then
     ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
-    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
     mv output.testsuite output.testsuite.fast-single
 
     for impl in $(echo "$THR" | tr , ' '); do
@@ -50,7 +50,6 @@ if [ "$TEST" = "FAST" -o "$TEST" = "ALL" ]; then
         esac
         export BLIS_THREAD_IMPL="$impl"
         ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
-        $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
         mv output.testsuite output.testsuite.fast-$impl
     done
     export BLIS_THREAD_IMPL="single"
@@ -58,7 +57,6 @@ fi
 
 if [ "$TEST" = "MD" -o "$TEST" = "ALL" ]; then
     ctest --no-tests=error -R '^blis-test-mixed$' -V | tee output.testsuite
-    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
     mv output.testsuite output.testsuite.mixed
 fi
 
@@ -66,13 +64,11 @@ if [ "$TEST" = "SALT" -o "$TEST" = "ALL" ]; then
     # Disable multithreading within BLIS.
     export BLIS_JC_NT=1 BLIS_IC_NT=1 BLIS_JR_NT=1 BLIS_IR_NT=1
     ctest --no-tests=error -R '^blis-test-salt$' -V | tee output.testsuite
-    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
     mv output.testsuite output.testsuite.salt
 fi
 
 if [ "$TEST" = "1" -o "$TEST" = "ALL" ]; then
     ctest --no-tests=error -R '^blis-test-full$' -V | tee output.testsuite
-    $DIST_PATH/testsuite/check-blistest.sh ./output.testsuite
     mv output.testsuite output.testsuite.full
 fi
 

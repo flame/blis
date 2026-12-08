@@ -153,7 +153,6 @@ for subconfig_spec in "${SUBCONFIGS[@]}"; do
 
     # Run the fast testsuite with ctest
     ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
-    "$DIST_PATH/testsuite/check-blistest.sh" ./output.testsuite
 
     # Verify the correct configuration was used (for family configurations)
     if [ "$IS_FAMILY" -eq 1 ]; then

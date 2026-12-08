@@ -18,6 +18,12 @@ ctest --test-dir out -L blastest      # netlib BLAS tests only
 cmake --install out --prefix /opt/blis
 ```
 
+A plain `ctest` runs the testsuite with the default threading. CI tests
+more. `ci/do_testsuite.sh` sets `BLIS_IC_NT=2` and runs `blis-test-fast`
+once single-threaded, then once more for each threading model the build
+enables. To run what CI runs, call it from the build directory, e.g.
+`../ci/do_testsuite.sh fast openmp,pthreads`.
+
 `cmake --build out --target uninstall` removes a previous installation.
 It runs the four `uninstall-*` targets and also removes `lib/cmake/blis`
 and `blis.pc`.

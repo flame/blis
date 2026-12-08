@@ -75,7 +75,6 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
     # must fail instead of passing vacuously (as in do_testsuite.sh).
     export TESTSUITE_WRAPPER
     ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
-    "$DIST_PATH/testsuite/check-blistest.sh" ./output.testsuite
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }
