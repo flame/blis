@@ -457,9 +457,10 @@ jobs:
         default: x86_64
         description: "BLIS configuration"
       lib_type:
-        type: string
+        type: enum
+        enum: [shared, static]
         default: shared
-        description: "shared or static"
+        description: "Build only this library type (the other is turned off)"
       package:
         type: integer
         default: 0
@@ -489,7 +490,7 @@ jobs:
             - run:
                 name: Configure + build (MinGW gcc)
                 command: |
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; cmake -S . -B _build -G Ninja -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING=<< parameters.thr >> -DBLIS_ENABLE_CBLAS=ON; cmake --build _build -j 4'
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; case << parameters.lib_type >> in static) lt=-DBLIS_ENABLE_SHARED=OFF ;; shared) lt=-DBLIS_ENABLE_STATIC=OFF ;; esac; cmake -S . -B _build -G Ninja -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING=<< parameters.thr >> -DBLIS_ENABLE_CBLAS=ON $lt; cmake --build _build -j 4'
 
             - run:
                 name: Test (fast)
@@ -512,10 +513,14 @@ jobs:
                   $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
                   if (-not $vs) { Write-Error "No Visual Studio found"; exit 1 }
                   $cc = if ("<< parameters.compiler >>" -eq "clang-cl") { "clang-cl" } else { "clang" }
+                  $lt = if ("<< parameters.lib_type >>" -eq "static") { "-DBLIS_ENABLE_SHARED=OFF" } else { "-DBLIS_ENABLE_STATIC=OFF" }
+                  # With no build type, CMake picks Debug for clang and clang-cl
+                  # on Windows (debug CRT, -D_DEBUG). Release gives the release
+                  # CRT; the -O flags come from BLIS itself either way.
                   @"
                   @echo off
                   call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
-                  cmake -S . -B _build -G Ninja -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING='<< parameters.thr >>' -DBLIS_ENABLE_CBLAS=ON -DCMAKE_C_COMPILER=$cc || exit /b 1
+                  cmake -S . -B _build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING='<< parameters.thr >>' -DBLIS_ENABLE_CBLAS=ON -DCMAKE_C_COMPILER=$cc $lt || exit /b 1
                   cmake --build _build -j 4 || exit /b 1
                   "@ | Set-Content -Path _step.cmd -Encoding ascii
                   cmd /c _step.cmd
