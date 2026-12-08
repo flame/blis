@@ -212,10 +212,6 @@ jobs:
         type: string
         default: ''
         description: "LDFLAGS to pass to CMake linker"
-      xcompile_emulator:
-        type: string
-        default: ''
-        description: "CMAKE_CROSSCOMPILING_EMULATOR value (e.g., qemu-arm;-cpu;...)"
       xcompile_packages:
         type: string
         default: ''
@@ -312,8 +308,8 @@ jobs:
             fi
 
             # Build cmake options
-            # An array, so values with spaces (C flags, linker flags, the
-            # emulator command) reach cmake as one argument without quotes.
+            # An array, so values with spaces (C flags, linker flags) reach
+            # cmake as one argument without quotes.
             CMAKE_OPTS=(-G Ninja)
             CMAKE_OPTS+=("-DBLIS_CONFIG=$CONF")
             CMAKE_OPTS+=("-DBLIS_THREADING=<< parameters.thr >>")
@@ -337,22 +333,6 @@ jobs:
             if [ -n "<< parameters.ldflags >>" ]; then
               CMAKE_OPTS+=("-DCMAKE_EXE_LINKER_FLAGS=<< parameters.ldflags >>")
               CMAKE_OPTS+=("-DCMAKE_SHARED_LINKER_FLAGS=<< parameters.ldflags >>")
-            fi
-
-            # Handle cross-compilation
-            if [ -n "<< parameters.xcompile_emulator >>" ]; then
-              # How much of this is actually needed?
-              CMAKE_OPTS+=("-DCMAKE_CROSSCOMPILING_EMULATOR=<< parameters.xcompile_emulator >>")
-              CMAKE_OPTS+=("-DCMAKE_SYSTEM_NAME=Linux")
-              if [[ "$CONFIG" == *"arm"* ]]; then
-                CMAKE_OPTS+=("-DCMAKE_SYSTEM_PROCESSOR=arm")
-              elif [[ "$CONFIG" == *"s390x"* ]] || [[ "$CONFIG" == "z15" ]]; then
-                CMAKE_OPTS+=("-DCMAKE_SYSTEM_PROCESSOR=s390x")
-              fi
-              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER")
-              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY")
-              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY")
-              CMAKE_OPTS+=("-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY")
             fi
 
             echo "Configuration:"
@@ -401,6 +381,20 @@ jobs:
       - run:
           name: Install
           command: cmake --install _build
+
+      # Compile and link a C++ program against the installed blis.h and
+      # -lblis, as master's ci/cxx/cxx-test.sh did in its native jobs. That
+      # script expects make's include/<config> and lib/<config> build layout,
+      # so call its Makefile directly with the install dirs.
+      - when:
+          condition:
+            and:
+              - not: << parameters.sde >>
+              - not: << parameters.qemu >>
+          steps:
+            - run:
+                name: C++ header test
+                command: make -C ci/cxx INCLUDE_DIR="$PWD/_install/include/blis" LIB_DIR="$PWD/_install/lib" BUILD_DIR="$PWD/_build"
 
       # LEVEL0 builds test/level0 with its Makefile against the installed
       # BLIS (BLIS_INSTALL_PATH), so it must run after Install.
@@ -487,15 +481,18 @@ jobs:
                 command: |
                   C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; v=$(cmake --version 2>/dev/null | head -1 || true); case $v in cmake?version?4*) ;; *) python -m pip install --quiet cmake ;; esac'
 
+            # The bash commands live in ci/do_windows_ucrt64.sh: each argument
+            # gets its own PowerShell single quotes (the comma in thr would
+            # otherwise make a PowerShell array), and nothing is nested.
             - run:
                 name: Configure + build (MinGW gcc)
                 command: |
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; case << parameters.lib_type >> in static) lt=-DBLIS_ENABLE_SHARED=OFF ;; shared) lt=-DBLIS_ENABLE_STATIC=OFF ;; esac; cmake -S . -B _build -G Ninja -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING=<< parameters.thr >> -DBLIS_ENABLE_CBLAS=ON $lt; cmake --build _build -j 4'
+                  C:\tools\msys64\usr\bin\bash ci/do_windows_ucrt64.sh build '<< parameters.config >>' '<< parameters.thr >>' '<< parameters.lib_type >>'
 
             - run:
                 name: Test (fast)
                 command: |
-                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=$PWD/_build/lib:/ucrt64/bin:/usr/bin:/bin:$PATH; cd _build; ctest -R blis-test-fast -V | tee output.testsuite'
+                  C:\tools\msys64\usr\bin\bash ci/do_windows_ucrt64.sh test
 
       - when:
           condition:

@@ -1,14 +1,11 @@
 # Semantics mirror testsuite/check-blistest.sh and blastest/check-blastest.sh.
 
-# Same meaning as make's TESTSUITE_WRAPPER: a command that prefixes every
-# testsuite and blastest run (for example `qemu-aarch64 -L /usr/aarch64-linux-gnu`).
-# This can be set at cmake configuration time (via -DTESTSUITE_WRAPPER=...) or at
-# runtime (via TESTSUITE_WRAPPER environment variable read by test runners).
-set(TESTSUITE_WRAPPER "$ENV{TESTSUITE_WRAPPER}" CACHE STRING "Command that prefixes every testsuite and blastest run")
-
-# Launcher determined at cmake time (for CMAKE_CROSSCOMPILING_EMULATOR) or at runtime
-# (for TESTSUITE_WRAPPER). One launcher per test command: TESTSUITE_WRAPPER replaces the
-# cross-compiling emulator, as make's TESTSUITE_WRAPPER does, so a command never gets two prefixes.
+# Each test runs its executable through cmake/BlisRunTest.cmake or
+# cmake/BlisRunBlastest.cmake, which prefix it with one launcher. At configure
+# time that is CMAKE_CROSSCOMPILING_EMULATOR (passed as -DLAUNCHER). At test
+# time a non-empty TESTSUITE_WRAPPER environment variable (same meaning as
+# make's TESTSUITE_WRAPPER, e.g. `qemu-aarch64 -L /usr/aarch64-linux-gnu`)
+# replaces it, so a command never gets two prefixes.
 if(CMAKE_CROSSCOMPILING AND CMAKE_CROSSCOMPILING_EMULATOR)
     list(JOIN CMAKE_CROSSCOMPILING_EMULATOR " " _blis_launcher)
 else()
@@ -53,20 +50,12 @@ function(blis_register_blastest_tests)
             set(_scratch "${PROJECT_BINARY_DIR}/blastest_run/${drv}")
             file(MAKE_DIRECTORY "${_scratch}")
             set(_exe "$<TARGET_FILE:${drv}.x>")
-            if(_blis_launcher)
-                # The runner executes a single file, so hand it a launcher script.
-                set(_exe "${PROJECT_BINARY_DIR}/blastest_run/${drv}.sh")
-                file(
-                    GENERATE OUTPUT "${_exe}"
-                    CONTENT "#!/bin/sh\nexec ${_blis_launcher} $<TARGET_FILE:${drv}.x> \"$@\"\n"
-                    FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
-                )
-            endif()
             add_test(
                 NAME blastest-${drv}
                 COMMAND
-                    ${CMAKE_COMMAND} -DEXE=${_exe} -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l}
-                    -DSCRATCH=${_scratch} -DDRIVER_TARGET=$<TARGET_FILE:${drv}.x> -P ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
+                    ${CMAKE_COMMAND} "-DEXE=${_exe}" "-DLAUNCHER=${_blis_launcher}"
+                    -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l}
+                    -DSCRATCH=${_scratch} -P ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
             )
             set_tests_properties(blastest-${drv} PROPERTIES LABELS "blastest")
         endforeach()

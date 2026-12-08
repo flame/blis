@@ -6,13 +6,16 @@ file(REMOVE_RECURSE "${SCRATCH}")
 file(MAKE_DIRECTORY "${SCRATCH}")
 set(out "${SCRATCH}/out.driver")
 
-# Support external TESTSUITE_WRAPPER environment variable (e.g., from do_sde.sh).
-# If set, prepend it to the executable command. The driver runs in SCRATCH, so
-# the wrapper must not use paths relative to the caller's directory.
+# Prefix the driver with one launcher, as cmake/BlisRunTest.cmake does: a
+# non-empty TESTSUITE_WRAPPER in the environment (e.g. from do_sde.sh) replaces
+# LAUNCHER (the cross-compiling emulator). The driver runs in SCRATCH, so the
+# wrapper must not use paths relative to the caller's directory.
 set(_cmd "${EXE}")
-if(DEFINED ENV{TESTSUITE_WRAPPER})
-    set(_launcher "$ENV{TESTSUITE_WRAPPER}")
-    separate_arguments(_launch_list NATIVE_COMMAND "${_launcher}")
+if(NOT "$ENV{TESTSUITE_WRAPPER}" STREQUAL "")
+    set(LAUNCHER "$ENV{TESTSUITE_WRAPPER}")
+endif()
+if(NOT "${LAUNCHER}" STREQUAL "")
+    separate_arguments(_launch_list NATIVE_COMMAND "${LAUNCHER}")
     list(LENGTH _launch_list _launch_len)
     if(_launch_len GREATER 0)
         list(INSERT _cmd 0 ${_launch_list})

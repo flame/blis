@@ -19,13 +19,14 @@ endif()
 
 set(_cmd "${EXE}" ${_args})
 
-# Support external TESTSUITE_WRAPPER environment variable (e.g., from do_sde.sh).
-# This allows runtime control of the launcher, overriding cmake-time configuration.
-if(DEFINED ENV{TESTSUITE_WRAPPER})
+# A non-empty TESTSUITE_WRAPPER in the environment (e.g. from do_sde.sh)
+# replaces LAUNCHER (the cross-compiling emulator), as make's TESTSUITE_WRAPPER
+# does, so the command gets one prefix, not two.
+if(NOT "$ENV{TESTSUITE_WRAPPER}" STREQUAL "")
     set(LAUNCHER "$ENV{TESTSUITE_WRAPPER}")
 endif()
 
-if(LAUNCHER)
+if(NOT "${LAUNCHER}" STREQUAL "")
     separate_arguments(_launch_list NATIVE_COMMAND "${LAUNCHER}")
     list(LENGTH _launch_list _launch_len)
     if(_launch_len GREATER 0)

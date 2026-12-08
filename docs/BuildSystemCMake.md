@@ -71,7 +71,7 @@ new build dir.
 | `--force-version=x.y.z`      | `BLIS_FORCE_VERSION`              | unset   |
 | `CC/CFLAGS/LDFLAGS` env      | `CMAKE_C_COMPILER`, `CMAKE_C_FLAGS` (env-seeded), env `LDFLAGS` | |
 | `AR`, `RANLIB`, `PYTHON` env | `CMAKE_AR`, `CMAKE_RANLIB`, `Python3_EXECUTABLE` (seeded from the environment at the first configure with arguments. The raw value stays cached on reconfigure. A new environment value replaces it. An explicit `-D` value wins and drops the cached arguments) | |
-| `TESTSUITE_WRAPPER` env      | `TESTSUITE_WRAPPER` (cache entry, seeded from env, replaces `CMAKE_CROSSCOMPILING_EMULATOR` for the test commands) | empty |
+| `TESTSUITE_WRAPPER` env      | `TESTSUITE_WRAPPER` env, read when ctest runs (a non-empty value replaces `CMAKE_CROSSCOMPILING_EMULATOR` for the test commands) | empty |
 | `make checkblis[-fast,-md,-salt]` | `ctest -R blis-test-{full,fast,mixed,salt}` | |
 | `make checkblas`             | `ctest -L blastest`               |         |
 | `make showconfig`            | `showconfig` target               |         |
@@ -143,8 +143,8 @@ Notes on deliberate differences from the make build:
   or `PYTHON` stops the configure step with the message of `configure`.
   An explicit `-DCMAKE_AR`, `-DCMAKE_RANLIB` or `-DPython3_EXECUTABLE`
   wins and skips the check. Do not add arguments to it.
-- `TESTSUITE_WRAPPER` replaces `CMAKE_CROSSCOMPILING_EMULATOR`. Each test has
-  one launcher.
+- A non-empty `TESTSUITE_WRAPPER` in the environment of ctest replaces
+  `CMAKE_CROSSCOMPILING_EMULATOR`. Each test has one launcher.
 - With `BLIS_IS_MSVC` (cl, clang-cl or clang targeting windows-msvc) the
   DLL is `libblis.<major>.dll` and its import library is `libblis.lib`.
   The static library is `libblis_static.lib` when the shared library also

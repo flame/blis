@@ -70,9 +70,12 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
         TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/$ARCH.def --"
     fi
 
-    # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment
+    # For CMake builds, ctest reads TESTSUITE_WRAPPER from the environment.
+    # --no-tests=error and the anchored name: a name that matches nothing
+    # must fail instead of passing vacuously (as in do_testsuite.sh).
     export TESTSUITE_WRAPPER
-    ctest -R blis-test-fast -V | tee output.testsuite
+    ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
+    "$DIST_PATH/testsuite/check-blistest.sh" ./output.testsuite
 
     TMP=`grep "active sub-configuration" output.testsuite`
     CONFIG=${TMP##* }
@@ -84,5 +87,10 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
     fi
 
     mv output.testsuite output.testsuite.$ARCH
+
+    # BLAS test drivers, as master's "make check" ran them under SDE. Each
+    # ctest test (cmake/BlisRunBlastest.cmake) runs one driver under
+    # TESTSUITE_WRAPPER and fails on its "****"/FAIL markers.
+    ctest --no-tests=error -L '^blastest$' -V | tee output.testsuite.blastest-$ARCH
 done
 
