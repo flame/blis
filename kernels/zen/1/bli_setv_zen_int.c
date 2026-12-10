@@ -368,7 +368,7 @@ void bli_zsetv_zen_int
     __m256d alphav;
 
     // Broadcast the dcomplex alpha value
-	alphav128 = _mm_set_pd( bli_zreal( alpha_conj ), bli_zimag( alpha_conj ) );
+	alphav128 = _mm_set_pd( bli_zimag( alpha_conj ), bli_zreal( alpha_conj ) );
     alphav = _mm256_set_m128d( alphav128, alphav128 );
 
     // The condition n & ~0x1F => n & 0xFFFFFFE0
@@ -441,7 +441,7 @@ void bli_zsetv_zen_int
   if ( i < n )
   {
     __m128d alphav;
-    alphav = _mm_set_pd( bli_zreal( alpha_conj ), bli_zimag( alpha_conj ) );
+    alphav = _mm_set_pd( bli_zimag( alpha_conj ), bli_zreal( alpha_conj ) );
 
     for( ; i < n; i += 1 )
     {
