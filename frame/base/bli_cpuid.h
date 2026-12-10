@@ -135,18 +135,6 @@ BLIS_INLINE bool bli_cpuid_has_features( uint32_t have, uint32_t want )
 void get_cpu_name( char *cpu_name );
 int  vpu_count( void );
 
-bool bli_cpuid_is_avx2fma3_supported(void);
-bool bli_cpuid_is_avx512_supported(void);
-bool bli_cpuid_is_avx512vnni_supported(void);
-bool bli_cpuid_is_avx512bf16_supported(void);
-bool bli_cpuid_is_avx512fp16_supported(void);
-
-void bli_cpuid_check_avx2fma3_support( uint32_t family, uint32_t model, uint32_t features );
-void bli_cpuid_check_avx512_support( uint32_t family, uint32_t model, uint32_t features );
-void bli_cpuid_check_avx512vnni_support( uint32_t family, uint32_t model, uint32_t features );
-void bli_cpuid_check_avx512bf16_support( uint32_t family, uint32_t model, uint32_t features );
-void bli_cpuid_check_avx512fp16_support( uint32_t family, uint32_t model, uint32_t features );
-
 enum
 {
 	VENDOR_INTEL = 0,
@@ -177,6 +165,14 @@ enum
 	FEATURE_MOVDIRI            = 0x080000,
 	FEATURE_MOVDIR64B          = 0x100000,
 	FEATURE_AVX512FP16         = 0x200000
+};
+enum
+{
+  FEATURE_SET_AVX2FMA3   = (FEATURE_AVX | FEATURE_FMA3 | FEATURE_AVX2),
+  FEATURE_SET_AVX512     = (FEATURE_SET_AVX2FMA3 | FEATURE_AVX512F | FEATURE_AVX512DQ | FEATURE_AVX512CD | FEATURE_AVX512BW | FEATURE_AVX512VL),
+  FEATURE_SET_AVX512VNNI = (FEATURE_SET_AVX512 | FEATURE_AVX512VNNI),
+  FEATURE_SET_AVX512BF16 = (FEATURE_SET_AVX512VNNI | FEATURE_AVX512BF16),
+  FEATURE_SET_AVX512FP16 = (FEATURE_SET_AVX512BF16 | FEATURE_MOVDIRI | FEATURE_MOVDIR64B | FEATURE_AVX512VP2INTERSECT | FEATURE_AVX512FP16)
 };
 
 #elif defined(__aarch64__) || defined(__arm__) || defined(_M_ARM) || defined(_ARCH_PPC)

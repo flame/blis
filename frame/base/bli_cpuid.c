@@ -82,18 +82,6 @@
 
 #include "cpuid.h"
 
-// Variables to return if different AVX instructions are supported. These will
-// be updated in bli_cpuid_query_id(), which is called only once from
-// bli_arch_set_id(), using the pthread_once mechanism. This assume that the
-// cpuid information will not change once the library is loaded.
-// Cached values can be returned by the specific functions for each below.
-
-static bool is_avx2fma3_supported = FALSE;
-static bool is_avx512_supported = FALSE;
-static bool is_avx512vnni_supported = FALSE;
-static bool is_avx512bf16_supported = FALSE;
-static bool is_avx512fp16_supported = FALSE;
-
 arch_t bli_cpuid_query_id( void )
 {
 	uint32_t vendor, family, model, features;
@@ -102,16 +90,6 @@ arch_t bli_cpuid_query_id( void )
 	// model id, and a feature bit field. The return value encodes the
 	// vendor.
 	vendor = bli_cpuid_query( &family, &model, &features );
-
-	if ( vendor == VENDOR_INTEL || vendor == VENDOR_AMD )
-	{
-		// Check different levels of AVX instruction support.
-		bli_cpuid_check_avx2fma3_support( family, model, features );
-		bli_cpuid_check_avx512_support( family, model, features );
-		bli_cpuid_check_avx512vnni_support( family, model, features );
-		bli_cpuid_check_avx512bf16_support( family, model, features );
-		bli_cpuid_check_avx512fp16_support( family, model, features );
-	}
 
 #if 0
 	printf( "\nBLIS CPUID information\n" );
@@ -160,7 +138,6 @@ arch_t bli_cpuid_query_id( void )
 	}
 	else if ( vendor == VENDOR_AMD )
 	{
-
 		// Check for each AMD configuration that is enabled, check for that
 		// microarchitecture. We check from most recent to most dated.
 #ifdef BLIS_CONFIG_ZEN3
@@ -178,7 +155,7 @@ arch_t bli_cpuid_query_id( void )
 #ifdef BLIS_CONFIG_ZEN3
 		// Fallback test for future AMD processors
 		// Use zen3 if AVX512 support is not available but AVX2 is.
-		if ( is_avx2fma3_supported )
+		if ( bli_cpuid_has_features( features, FEATURE_SET_AVX2FMA3 ) )
 			return BLIS_ARCH_ZEN3;
 #endif
 #ifdef BLIS_CONFIG_EXCAVATOR
@@ -522,152 +499,6 @@ bool bli_cpuid_is_bulldozer
 	return TRUE;
 }
 
-// Determine if the CPU has support for AVX2 and FMA3.
-void bli_cpuid_check_avx2fma3_support
-     (
-       uint32_t family,
-       uint32_t model,
-       uint32_t features
-     )
-{
-	// Check for expected CPU features.
-	const uint32_t expected = FEATURE_AVX     |
-	                          FEATURE_FMA3    |
-	                          FEATURE_AVX2;
-
-	if ( !bli_cpuid_has_features( features, expected ) )
-	{
-		is_avx2fma3_supported = FALSE;
-	}
-	else
-	{
-		is_avx2fma3_supported = TRUE;
-	}
-}
-
-
-// Determine if the CPU has support for AVX512.
-void bli_cpuid_check_avx512_support
-     (
-       uint32_t family,
-       uint32_t model,
-       uint32_t features
-     )
-{
-	// Check for expected CPU features.
-	const uint32_t expected = FEATURE_AVX      |
-	                          FEATURE_FMA3     |
-	                          FEATURE_AVX2     |
-	                          FEATURE_AVX512F  |
-	                          FEATURE_AVX512DQ |
-	                          FEATURE_AVX512CD |
-	                          FEATURE_AVX512BW |
-	                          FEATURE_AVX512VL;
-
-	if ( !bli_cpuid_has_features( features, expected ) )
-	{
-		is_avx512_supported = FALSE;
-	}
-	else
-	{
-		is_avx512_supported = TRUE;
-	}
-}
-
-// Determine if the CPU has support for AVX512_VNNI.
-void bli_cpuid_check_avx512vnni_support
-     (
-       uint32_t family,
-       uint32_t model,
-       uint32_t features
-     )
-{
-	// Check for expected CPU features.
-	const uint32_t expected = FEATURE_AVX        |
-	                          FEATURE_FMA3       |
-	                          FEATURE_AVX2       |
-	                          FEATURE_AVX512F    |
-	                          FEATURE_AVX512DQ   |
-	                          FEATURE_AVX512CD   |
-	                          FEATURE_AVX512BW   |
-	                          FEATURE_AVX512VL   |
-	                          FEATURE_AVX512VNNI;
-
-	if ( !bli_cpuid_has_features( features, expected ) )
-	{
-		is_avx512vnni_supported = FALSE;
-	}
-	else
-	{
-		is_avx512vnni_supported = TRUE;
-	}
-}
-
-// Determine if the CPU has support for AVX512_BF16.
-void bli_cpuid_check_avx512bf16_support
-     (
-       uint32_t family,
-       uint32_t model,
-       uint32_t features
-     )
-{
-	// Check for expected CPU features.
-	const uint32_t expected = FEATURE_AVX        |
-	                          FEATURE_FMA3       |
-	                          FEATURE_AVX2       |
-	                          FEATURE_AVX512F    |
-	                          FEATURE_AVX512DQ   |
-	                          FEATURE_AVX512CD   |
-	                          FEATURE_AVX512BW   |
-	                          FEATURE_AVX512VL   |
-	                          FEATURE_AVX512VNNI |
-	                          FEATURE_AVX512BF16;
-
-	if ( !bli_cpuid_has_features( features, expected ) )
-	{
-		is_avx512bf16_supported = FALSE;
-	}
-	else
-	{
-		is_avx512bf16_supported = TRUE;
-	}
-}
-
-// Determine if the CPU has support for AVX512_FP16.
-void bli_cpuid_check_avx512fp16_support
-     (
-       uint32_t family,
-       uint32_t model,
-       uint32_t features
-     )
-{
-	// Check for expected CPU features.
-	const uint32_t expected = FEATURE_AVX                |
-	                          FEATURE_FMA3               |
-	                          FEATURE_AVX2               |
-	                          FEATURE_AVX512F            |
-	                          FEATURE_AVX512DQ           |
-	                          FEATURE_AVX512CD           |
-	                          FEATURE_AVX512BW           |
-	                          FEATURE_AVX512VL           |
-	                          FEATURE_AVX512VNNI         |
-	                          FEATURE_AVX512BF16         |
-	                          FEATURE_MOVDIRI            |
-	                          FEATURE_MOVDIR64B          |
-	                          FEATURE_AVX512VP2INTERSECT |
-	                          FEATURE_AVXVNNI            |
-	                          FEATURE_AVX512FP16;
-
-	if ( !bli_cpuid_has_features( features, expected ) )
-	{
-		is_avx512fp16_supported = FALSE;
-	}
-	else
-	{
-		is_avx512fp16_supported = TRUE;
-	}
-}
-
 // Ensure that actual support determination happens only once from AVX
 // support routines below.
 
@@ -683,41 +514,6 @@ void bli_cpuid_query_id_once( void )
 #ifndef BLIS_CONFIGURETIME_CPUID
 	bli_pthread_once( &once_check_cpuid_query_id, bli_cpuid_query_id_wrapper );
 #endif
-}
-
-// API to check if AVX2 and FMA3 are supported or not on the current platform.
-bool bli_cpuid_is_avx2fma3_supported( void )
-{
-	bli_cpuid_query_id_once();
-	return is_avx2fma3_supported;
-}
-
-// API to check if AVX512 is supported or not on the current platform.
-bool bli_cpuid_is_avx512_supported( void )
-{
-	bli_cpuid_query_id_once();
-	return is_avx512_supported;
-}
-
-// API to check if AVX512_VNNI is supported or not on the current platform.
-bool bli_cpuid_is_avx512vnni_supported( void )
-{
-	bli_cpuid_query_id_once();
-	return is_avx512vnni_supported;
-}
-
-// API to check if AVX512_bf16 is supported or not on the current platform.
-bool bli_cpuid_is_avx512bf16_supported( void )
-{
-	bli_cpuid_query_id_once();
-	return is_avx512bf16_supported;
-}
-
-// API to check if AVX512_fp16 is supported or not on the current platform.
-bool bli_cpuid_is_avx512fp16_supported( void )
-{
-	bli_cpuid_query_id_once();
-	return is_avx512fp16_supported;
 }
 
 #elif defined(__aarch64__) || defined(__arm__) || defined(_M_ARM) || defined(_ARCH_PPC)
