@@ -314,6 +314,9 @@ jobs:
               elif [ "$CONFIG" = "sifive_x280" ]; then
                 export CC="$(pwd)/../toolchain/riscv/bin/clang"
                 export CXX="$(pwd)/../toolchain/riscv/bin/clang++"
+              elif [ "$CONFIG" = "sifive_rvv" ]; then
+                export CC="$(pwd)/../toolchain/riscv/bin/clang"
+                export CXX="$(pwd)/../toolchain/riscv/bin/clang++"
               fi
             fi
 
