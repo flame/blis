@@ -68,6 +68,15 @@ case "$BLIS_CONFIG" in
         )
         IS_FAMILY=0
         ;;
+    sifive_rvv)
+        QEMU="$(cd "$DIST_PATH/.." && pwd)/toolchain/qemu-riscv64"
+        TOOLCHAIN=""
+        QEMU_EXTRA="-B 0x100000"
+        SUBCONFIGS=(
+            "sifive_rvv:rv64,vext_spec=v1.0,v=true,vlen=128"
+        )
+        IS_FAMILY=0
+        ;;
     arm64)
         QEMU="qemu-aarch64"
         TOOLCHAIN="/usr/aarch64-linux-gnu/"
