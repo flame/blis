@@ -75,6 +75,8 @@ typedef int bli_pthread_barrierattr_t;
 typedef struct bli_pthread_s
 {
     HANDLE handle;
+    void *(*start_routine)(void*);
+    void* arg;
     void* retval;
 } bli_pthread_t;
 typedef void bli_pthread_attr_t;
