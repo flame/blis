@@ -54,7 +54,7 @@ void libblis_test_herk_deps
        test_op_t*     op
      );
 
-void libblis_test_herk_experiment
+bool libblis_test_herk_experiment
      (
        test_params_t* params,
        test_op_t*     op,
@@ -145,7 +145,7 @@ void libblis_test_herk
 
 
 
-void libblis_test_herk_experiment
+bool libblis_test_herk_experiment
      (
        test_params_t* params,
        test_op_t*     op,
@@ -226,6 +226,16 @@ void libblis_test_herk_experiment
 	bli_mkherm( &c );
 	bli_mktrim( &c );
 
+	// Set the imaginary components of the diagonal of C to NaN. They are
+	// assumed to be zero on input, so the implementation must ignore them.
+	{
+		obj_t qnan;
+
+		bli_obj_scalar_init_detached( bli_dt_proj_to_real( dt_c ), &qnan );
+		bli_setsc( NAN, 0.0, &qnan );
+		bli_setid( &qnan, &c );
+	}
+
 	// Save C and set its structure and uplo properties.
 	bli_obj_set_struc( BLIS_HERMITIAN, &c_save );
 	bli_obj_set_uplo( uploc, &c_save );
@@ -262,6 +272,8 @@ void libblis_test_herk_experiment
 	bli_obj_free( &a );
 	bli_obj_free( &c );
 	bli_obj_free( &c_save );
+
+	return true;
 }
 
 

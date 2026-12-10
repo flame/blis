@@ -5,7 +5,7 @@
    libraries.
 
    Copyright (C) 2014, The University of Texas at Austin
-   Copyright (C) 2018-2020, Advanced Micro Devices, Inc.
+   Copyright (C) 2018-2026, Advanced Micro Devices, Inc.
    Copyright (C) 2019, Dave Love, University of Manchester
 
    Redistribution and use in source and binary forms, with or without
@@ -92,11 +92,20 @@ arch_t bli_cpuid_query_id( void )
 	vendor = bli_cpuid_query( &family, &model, &features );
 
 #if 0
-	printf( "vendor   = %s\n", vendor==1 ? "AMD": "INTEL" );
-	printf("family    = %x\n", family );
-	printf( "model    = %x\n", model );
+	printf( "\nBLIS CPUID information\n" );
 
-	printf( "features = %x\n", features );
+	printf( "  vendor   = %s\n", vendor==1 ? "AMD": "INTEL" );
+	printf( "  family   = %x h\n", family );
+	printf( "  model    = %x h\n", model );
+	printf( "  features = %x h\n", features );
+
+	printf( "  Key ISA support\n" );
+
+	printf( "    AVX2/FMA3            = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX2FMA3 ) );
+	printf( "    AVX512 F/DQ/CD/BW/VL = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512 ) );
+	printf( "    AVX512 VNNI          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512VNNI ) );
+	printf( "    AVX512 BF16          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512BF16 ) );
+	printf( "    AVX512 FP16          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512FP16 ) );
 #endif
 
 	if ( vendor == VENDOR_INTEL )
@@ -129,9 +138,12 @@ arch_t bli_cpuid_query_id( void )
 	}
 	else if ( vendor == VENDOR_AMD )
 	{
-
 		// Check for each AMD configuration that is enabled, check for that
 		// microarchitecture. We check from most recent to most dated.
+#ifdef BLIS_CONFIG_ZEN4
+		if ( bli_cpuid_is_zen4( family, model, features ) )
+			return BLIS_ARCH_ZEN4;
+#endif
 #ifdef BLIS_CONFIG_ZEN3
 		if ( bli_cpuid_is_zen3( family, model, features ) )
 			return BLIS_ARCH_ZEN3;
@@ -143,6 +155,18 @@ arch_t bli_cpuid_query_id( void )
 #ifdef BLIS_CONFIG_ZEN
 		if ( bli_cpuid_is_zen( family, model, features ) )
 			return BLIS_ARCH_ZEN;
+#endif
+#ifdef BLIS_CONFIG_ZEN4
+		// Fallback test for future AMD processors
+		// Use zen4 if AVX512 support is available.
+		if ( bli_cpuid_has_features( features, FEATURE_SET_AVX512BF16 ) )
+			return BLIS_ARCH_ZEN4;
+#endif
+#ifdef BLIS_CONFIG_ZEN3
+		// Fallback test for future AMD processors
+		// Use zen3 if AVX512 support is not available but AVX2 is.
+		if ( bli_cpuid_has_features( features, FEATURE_SET_AVX2FMA3 ) )
+			return BLIS_ARCH_ZEN3;
 #endif
 #ifdef BLIS_CONFIG_EXCAVATOR
 		if ( bli_cpuid_is_excavator( family, model, features ) )
@@ -282,6 +306,41 @@ bool bli_cpuid_is_penryn
 }
 
 // -----------------------------------------------------------------------------
+bool bli_cpuid_is_zen4
+     (
+       uint32_t family,
+       uint32_t model,
+       uint32_t features
+     )
+{
+	// Check for expected CPU features.
+	const uint32_t expected = FEATURE_SSE3       |
+	                          FEATURE_SSSE3      |
+	                          FEATURE_SSE41      |
+	                          FEATURE_SSE42      |
+	                          FEATURE_AVX        |
+	                          FEATURE_FMA3       |
+	                          FEATURE_AVX2       |
+	                          FEATURE_AVX512F    |
+	                          FEATURE_AVX512DQ   |
+	                          FEATURE_AVX512CD   |
+	                          FEATURE_AVX512BW   |
+	                          FEATURE_AVX512VL   |
+	                          FEATURE_AVX512VNNI |
+	                          FEATURE_AVX512BF16;
+
+	if ( !bli_cpuid_has_features( features, expected ) ) return FALSE;
+
+	// For zen4 the family id is 0x19
+	if ( family != 0x19 ) return FALSE;
+
+	// All family 0x19 CPUs that support AVX512 instructions are zen4,
+	// thus no need to check model numbers here. Family 0x19 CPUs that
+	// don't support AVX512 are zen3. Their model ranges are tested in
+	// a separate function below.
+
+	return TRUE;
+}
 
 bool bli_cpuid_is_zen3
      (
@@ -593,7 +652,7 @@ bool bli_cpuid_is_cortexa9
 
    Copyright (C) 2017, The University of Texas at Austin
    Copyright (C) 2017, Devin Matthews
-   Copyright (C) 2018 - 2019, Advanced Micro Devices, Inc.
+   Copyright (C) 2018 - 2026, Advanced Micro Devices, Inc. All rights reserved.
 
    Redistribution and use in source and binary forms, with or without
    modification, are permitted provided that the following conditions are
@@ -625,27 +684,36 @@ bool bli_cpuid_is_cortexa9
 
 enum
 {
-                                      // input register(s)     output register
-	FEATURE_MASK_SSE3     = (1u<< 0), // cpuid[eax=1]         :ecx[0]
-	FEATURE_MASK_SSSE3    = (1u<< 9), // cpuid[eax=1]         :ecx[9]
-	FEATURE_MASK_SSE41    = (1u<<19), // cpuid[eax=1]         :ecx[19]
-	FEATURE_MASK_SSE42    = (1u<<20), // cpuid[eax=1]         :ecx[20]
-	FEATURE_MASK_AVX      = (1u<<28), // cpuid[eax=1]         :ecx[28]
-	FEATURE_MASK_AVX2     = (1u<< 5), // cpuid[eax=7,ecx=0]   :ebx[5]
-	FEATURE_MASK_FMA3     = (1u<<12), // cpuid[eax=1]         :ecx[12]
-	FEATURE_MASK_FMA4     = (1u<<16), // cpuid[eax=0x80000001]:ecx[16]
-	FEATURE_MASK_AVX512F  = (1u<<16), // cpuid[eax=7,ecx=0]   :ebx[16]
-	FEATURE_MASK_AVX512DQ = (1u<<17), // cpuid[eax=7,ecx=0]   :ebx[17]
-	FEATURE_MASK_AVX512PF = (1u<<26), // cpuid[eax=7,ecx=0]   :ebx[26]
-	FEATURE_MASK_AVX512ER = (1u<<27), // cpuid[eax=7,ecx=0]   :ebx[27]
-	FEATURE_MASK_AVX512CD = (1u<<28), // cpuid[eax=7,ecx=0]   :ebx[28]
-	FEATURE_MASK_AVX512BW = (1u<<30), // cpuid[eax=7,ecx=0]   :ebx[30]
-	FEATURE_MASK_AVX512VL = (1u<<31), // cpuid[eax=7,ecx=0]   :ebx[31]
-	FEATURE_MASK_XGETBV   = (1u<<26)|
-                            (1u<<27), // cpuid[eax=1]         :ecx[27:26]
-	XGETBV_MASK_XMM       = 0x02u,    // xcr0[1]
-	XGETBV_MASK_YMM       = 0x04u,    // xcr0[2]
-	XGETBV_MASK_ZMM       = 0xe0u     // xcr0[7:5]
+	                                            // input register(s)     output register
+	FEATURE_MASK_SSE3               = (1u<< 0), // cpuid[eax=1]          :ecx[0]
+	FEATURE_MASK_SSSE3              = (1u<< 9), // cpuid[eax=1]          :ecx[9]
+	FEATURE_MASK_SSE41              = (1u<<19), // cpuid[eax=1]          :ecx[19]
+	FEATURE_MASK_SSE42              = (1u<<20), // cpuid[eax=1]          :ecx[20]
+	FEATURE_MASK_AVX                = (1u<<28), // cpuid[eax=1]          :ecx[28]
+	FEATURE_MASK_AVX2               = (1u<< 5), // cpuid[eax=7,ecx=0]    :ebx[5]
+	FEATURE_MASK_FMA3               = (1u<<12), // cpuid[eax=1]          :ecx[12]
+	FEATURE_MASK_FMA4               = (1u<<16), // cpuid[eax=0x80000001] :ecx[16]
+	FEATURE_MASK_AVX512F            = (1u<<16), // cpuid[eax=7,ecx=0]    :ebx[16]
+	FEATURE_MASK_AVX512DQ           = (1u<<17), // cpuid[eax=7,ecx=0]    :ebx[17]
+	FEATURE_MASK_AVX512PF           = (1u<<26), // cpuid[eax=7,ecx=0]    :ebx[26]
+	FEATURE_MASK_AVX512ER           = (1u<<27), // cpuid[eax=7,ecx=0]    :ebx[27]
+	FEATURE_MASK_AVX512CD           = (1u<<28), // cpuid[eax=7,ecx=0]    :ebx[28]
+	FEATURE_MASK_AVX512BW           = (1u<<30), // cpuid[eax=7,ecx=0]    :ebx[30]
+	FEATURE_MASK_AVX512VL           = (1u<<31), // cpuid[eax=7,ecx=0]    :ebx[31]
+	FEATURE_MASK_AVX512VNNI         = (1u<<11), // cpuid[eax=7,ecx=0]    :ecx[11]
+	FEATURE_MASK_MOVDIRI            = (1u<<27), // cpuid[eax=7,ecx=0]    :ecx[27]
+	FEATURE_MASK_MOVDIR64B          = (1u<<28), // cpuid[eax=7,ecx=0]    :ecx[28]
+	FEATURE_MASK_AVX512VP2INTERSECT = (1u<< 8), // cpuid[eax=7,ecx=0]    :edx[8]
+	FEATURE_MASK_AVX512FP16         = (1u<<23), // cpuid[eax=7,ecx=0]    :edx[23]
+
+	FEATURE_MASK_AVXVNNI            = (1u<< 4), // cpuid[eax=7,ecx=1]    :eax[4]
+	FEATURE_MASK_AVX512BF16         = (1u<< 5), // cpuid[eax=7,ecx=1]    :eax[5]
+
+	FEATURE_MASK_XGETBV             = (1u<<26)|
+                                      (1u<<27), // cpuid[eax=1]          :ecx[27:26]
+	XGETBV_MASK_XMM                 = 0x02u,    // xcr0[1]
+	XGETBV_MASK_YMM                 = 0x04u,    // xcr0[2]
+	XGETBV_MASK_ZMM                 = 0xe0u,    // xcr0[7:5]
 };
 
 
@@ -707,6 +775,23 @@ uint32_t bli_cpuid_query
 		if ( bli_cpuid_has_features( ebx, FEATURE_MASK_AVX512CD ) ) *features |= FEATURE_AVX512CD;
 		if ( bli_cpuid_has_features( ebx, FEATURE_MASK_AVX512BW ) ) *features |= FEATURE_AVX512BW;
 		if ( bli_cpuid_has_features( ebx, FEATURE_MASK_AVX512VL ) ) *features |= FEATURE_AVX512VL;
+
+		if ( bli_cpuid_has_features( ecx, FEATURE_MASK_AVX512VNNI ) ) *features |= FEATURE_AVX512VNNI;
+		if ( bli_cpuid_has_features( ecx, FEATURE_MASK_MOVDIRI ) )    *features |= FEATURE_MOVDIRI;
+		if ( bli_cpuid_has_features( ecx, FEATURE_MASK_MOVDIR64B ) )  *features |= FEATURE_MOVDIR64B;
+
+		if ( bli_cpuid_has_features( edx, FEATURE_MASK_AVX512VP2INTERSECT ) ) *features |= FEATURE_AVX512VP2INTERSECT;
+		if ( bli_cpuid_has_features( edx, FEATURE_MASK_AVX512FP16 ) )         *features |= FEATURE_AVX512FP16;
+
+		// This is actually a macro that modifies the last four operands,
+		// hence why they are not passed by address.
+		// This returns extended feature flags in EAX.
+		// The availability of AVX512_BF16  can be found using the
+		// 5th feature bit of the returned value
+		__cpuid_count( 7, 1, eax, ebx, ecx, edx );
+
+		if ( bli_cpuid_has_features( eax, FEATURE_MASK_AVXVNNI ) )    *features |= FEATURE_AVXVNNI;
+		if ( bli_cpuid_has_features( eax, FEATURE_MASK_AVX512BF16 ) ) *features |= FEATURE_AVX512BF16;
 	}
 
 	// Check extended processor info / features bits for AMD-specific features.
@@ -861,12 +946,18 @@ uint32_t bli_cpuid_query
 		else
 		{
 			// If the hardware does not support xsave/xrestor/xsetbv/xgetbv,
-			// OR these features are not enabled by the OS, then we clear
-			// the bitfield, because it means that not even xmm support is
-			// present.
+			// OR these features are not enabled by the OS, then the OS
+			// cannot manage the ymm (AVX) or zmm (AVX-512) register state.
+			// SSE-family features use the legacy xmm state (saved via FXSAVE,
+			// which does not depend on xsave/xgetbv), so we keep only those:
+			// a processor may support additional SSE instruction sets without
+			// exposing xgetbv/osxsave, and CPUID can still be trusted for them.
 
 			//fprintf(stderr, "xgetbv: no\n");
-			features = 0;
+			*features &= ( FEATURE_SSE3  |
+			               FEATURE_SSSE3 |
+			               FEATURE_SSE41 |
+			               FEATURE_SSE42 );
 		}
 	}
 
@@ -934,6 +1025,9 @@ int vpu_count( void )
 	char  model_num[5];
 	int   sku;
 
+	int   is_gold = 0;
+	int   is_slv  = 0;
+
 	get_cpu_name( cpu_name );
 
 	if ( strstr( cpu_name, "Intel(R) Xeon(R)" ) != NULL )
@@ -941,10 +1035,16 @@ int vpu_count( void )
 		if (( loc = strstr( cpu_name, "Platinum" ) ))
 			return 2;
 		if ( loc == NULL )
-			loc = strstr( cpu_name, "Gold" ); // 1 or 2, tested below
+		{
+			if (( loc = strstr( cpu_name, "Gold" ) )) // 1 or 2, tested below
+				is_gold = 1;
+		}
 		if ( loc == NULL )
+		{
 			if (( loc = strstr( cpu_name, "Silver" ) ))
-				return 1;
+				// Some >=3rd gen scalable Xeon have 2 vpus.
+				is_slv = 1;
+		}
 		if ( loc == NULL )
 			if (( loc = strstr( cpu_name, "Bronze" ) ))
 				return 1;
@@ -979,15 +1079,54 @@ int vpu_count( void )
 		else if (                sku == 5122 ) return 2;
 		else if ( 6299 >= sku && sku >= 6200 ) return 2; // Cascade Lake Gold
 		else if ( 5299 >= sku && sku >= 5200 ) return 1; // Cascade Lake Gold
-		else if ( 5199 >= sku && sku >= 5100 ) return 1;
-		else if ( 4199 >= sku && sku >= 4100 ) return 1;
-		else if ( 3199 >= sku && sku >= 3100 ) return 1;
+		else if ( 4299 >= sku && sku >= 4200 ) return 1; // Cascade Lake Silver
+		else if ( 5199 >= sku && sku >= 5100 ) return 1; // Skylake Gold (1 VPU)
+		else if ( 4199 >= sku && sku >= 4100 ) return 1; // Skylake Silver
+		else if ( 3199 >= sku && sku >= 3100 ) return 1; // Skylake Bronze
 		else if ( 3299 >= sku && sku >= 3200 ) return 2; // Cascade Lake W
 		else if ( 2299 >= sku && sku >= 2200 ) return 2; // Cascade Lake W
 		else if ( 2199 >= sku && sku >= 2120 ) return 2;
 		else if ( 2102 == sku || sku == 2104 ) return 2; // Gold exceptions
 		else if ( 2119 >= sku && sku >= 2100 ) return 1;
-		else return -1;
+
+		// 3rd gen Intel Scalable and W all have 2 vpus.
+		else if ( 8399 >= sku && sku >= 8300 ) return 2; // Ice Lake Platinum
+		else if ( 6399 >= sku && sku >= 6300 ) return 2; // Ice Lake Gold
+		// Some Intel Xeon 6 are in the 6300 range,
+		// but these do not have AVX512
+		else if ( 5399 >= sku && sku >= 5300 ) return 2; // Ice Lake Gold
+		else if ( 4399 >= sku && sku >= 4300 ) return 2; // Ice Lake Silver
+		else if ( 3399 >= sku && sku >= 3300 ) return 2; // Ice Lake W
+
+		// 4th gen Intel Scalable and W all have 2 vpus except 3408U
+		else if ( 8499 >= sku && sku >= 8400 ) return 2; // Sapphire Rapids Platinum
+		else if ( 6499 >= sku && sku >= 6400 ) return 2; // Sapphire Rapids Gold
+		else if ( 5499 >= sku && sku >= 5400 ) return 2; // Sapphire Rapids Gold
+		else if ( 4499 >= sku && sku >= 4400 ) return 2; // Sapphire Rapids Silver
+		else if (                sku == 3408 ) return 1;
+		else if ( 3499 >= sku && sku >= 3400 ) return 2; // Sapphire Rapids W
+
+
+		// 5th gen Intel Scalable all have 2 vpus except 3508U
+		else if ( 8599 >= sku && sku >= 8500 ) return 2; // Emerald Rapids Platinum
+		else if ( 6599 >= sku && sku >= 6500 && is_gold ) return 2; // Emerald Rapids Gold
+		else if ( 5599 >= sku && sku >= 5500 ) return 2; // Emerald Rapids Gold
+		else if ( 4599 >= sku && sku >= 4500 ) return 2; // Emerald Rapids Silver
+		else if (                sku == 3508 ) return 1;
+		else if ( 3599 >= sku && sku >= 3500 ) return 2; // Emerald Rapids W
+
+		// Intel Xeon 6 all seem to have 2 vpus.
+		// Note that the format string is different. No precious metals.
+
+		else if ( 6999 >= sku && sku >= 6900 ) return 2;
+		else if ( 6799 >= sku && sku >= 6700 ) return 2;
+		else if ( 6599 >= sku && sku >= 6500 && !(is_gold) ) return 2;
+		// Xeon 6 6300 series are AVX2-only.
+
+
+		else return 2;
+		// guess 2 vpus for unknown Xeons.
+
 	}
 	else if ( strstr( cpu_name, "Intel(R) Core(TM)" ) != NULL )
 		return 2; // All i7/i9 with avx512?
@@ -1384,6 +1523,59 @@ char* find_string_in( char* target, char* buffer, size_t buf_len, char* filepath
 
 	// Return r_val so the caller knows if we failed.
 	return r_val;
+}
+
+#elif defined(__s390x__)
+
+// This is adapted from OpenBLAS.
+
+#ifdef __GLIBC__
+#include <features.h>
+#if __GLIBC_PREREQ(2, 16)
+#include <sys/auxv.h>
+#define HAVE_GETAUXVAL 1
+
+static unsigned long get_hwcap(void)
+{
+	unsigned long hwcap = getauxval(AT_HWCAP);
+	char *maskenv;
+
+	// honor requests for not using specific CPU features in LD_HWCAP_MASK
+	maskenv = getenv("LD_HWCAP_MASK");
+	if (maskenv)
+		hwcap &= strtoul(maskenv, NULL, 0);
+
+	return hwcap;
+	// note that a missing auxval is interpreted as no capabilities
+	// available, which is safe.
+}
+
+#else // __GLIBC_PREREQ(2, 16)
+#warn "Cannot detect SIMD support in Z13 or newer architectures since glibc is older than 2.16"
+
+static unsigned long get_hwcap(void) {
+	// treat missing support for getauxval() as no capabilities available,
+	// which is safe.
+	return 0;
+}
+#endif // __GLIBC_PREREQ(2, 16)
+#endif // __GLIBC
+
+arch_t bli_cpuid_query_id( void )
+{
+	unsigned long hwcap = get_hwcap();
+
+#if 0
+	printf( "hwcap   = %u\n", hwcap );
+#endif
+
+	if ((hwcap & HWCAP_S390_VX) && (hwcap & HWCAP_S390_VXE))
+		return BLIS_ARCH_Z15;
+
+	// if (hwcap & HWCAP_S390_VX)
+	// 	return CPU_Z13;
+
+	return BLIS_ARCH_GENERIC;
 }
 
 #endif

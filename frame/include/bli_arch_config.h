@@ -87,7 +87,9 @@ INSERT_GENTCONF
 #endif
 
 // -- AMD64 architectures --
-
+#ifdef BLIS_FAMILY_ZEN4
+#include "bli_family_zen4.h"
+#endif
 #ifdef BLIS_FAMILY_ZEN3
 #include "bli_family_zen3.h"
 #endif
@@ -172,6 +174,17 @@ INSERT_GENTCONF
 #include "bli_family_power7.h"
 #endif
 
+// -- IBM zArch families --
+#ifdef BLIS_FAMILY_ZARCH
+#include "bli_family_zarch.h"
+#endif
+
+// -- IBM zArch architectures --
+
+#ifdef BLIS_FAMILY_Z15
+#include "bli_family_z15.h"
+#endif
+
 // -- IBM BG/Q --
 
 #ifdef BLIS_FAMILY_BGQ
@@ -219,7 +232,9 @@ INSERT_GENTCONF
 #endif
 
 // -- AMD64 architectures --
-
+#ifdef BLIS_KERNELS_ZEN4
+#include "bli_kernels_zen4.h"
+#endif
 #ifdef BLIS_KERNELS_ZEN2
 #include "bli_kernels_zen2.h"
 #endif
@@ -263,6 +278,12 @@ INSERT_GENTCONF
 #include "bli_kernels_power7.h"
 #endif
 
+// -- IBM zArch --
+
+#ifdef BLIS_KERNELS_Z15
+#include "bli_kernels_z15.h"
+#endif
+
 // -- IBM BG/Q --
 
 #ifdef BLIS_KERNELS_BGQ
@@ -289,4 +310,3 @@ INSERT_GENTCONF
 
 
 #endif
-

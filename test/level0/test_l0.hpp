@@ -41,6 +41,10 @@
 #include <iostream>
 #include <unistd.h>
 #include <cassert>
+#include <cmath>
+#include <algorithm>
+#include <limits>
+#include <array>
 #include <signal.h>
 #include <type_traits>
 #include <functional>

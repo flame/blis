@@ -77,7 +77,11 @@
 #endif
 
 // -- AMD architectures --------------------------------------------------------
-
+#ifdef BLIS_CONFIG_ZEN4
+#define INSERT_GENTCONF_ZEN4 GENTCONF( ZEN4, zen4 )
+#else
+#define INSERT_GENTCONF_ZEN4
+#endif
 #ifdef BLIS_CONFIG_ZEN3
 #define INSERT_GENTCONF_ZEN3 GENTCONF( ZEN3, zen3 )
 #else
@@ -174,8 +178,9 @@
 #define INSERT_GENTCONF_CORTEXA9
 #endif
 
-		// -- IBM architectures ------------------------------------------------
+// -- IBM architectures ------------------------------------------------
 
+// -- IBM/Power --
 #ifdef BLIS_CONFIG_POWER10
 #define INSERT_GENTCONF_POWER10 GENTCONF( POWER10, power10 )
 #else
@@ -195,6 +200,13 @@
 #define INSERT_GENTCONF_BGQ GENTCONF( BGQ, bgq )
 #else
 #define INSERT_GENTCONF_BGQ
+#endif
+
+// -- IBM/zArch --
+#ifdef BLIS_CONFIG_Z15
+#define INSERT_GENTCONF_Z15 GENTCONF( Z15, z15 )
+#else
+#define INSERT_GENTCONF_Z15
 #endif
 
 // -- RISC-V architectures ----------------------------------------------------
@@ -253,6 +265,7 @@ INSERT_GENTCONF_HASWELL \
 INSERT_GENTCONF_SANDYBRIDGE \
 INSERT_GENTCONF_PENRYN \
 \
+INSERT_GENTCONF_ZEN4 \
 INSERT_GENTCONF_ZEN3 \
 INSERT_GENTCONF_ZEN2 \
 INSERT_GENTCONF_ZEN \
@@ -279,6 +292,8 @@ INSERT_GENTCONF_POWER10 \
 INSERT_GENTCONF_POWER9 \
 INSERT_GENTCONF_POWER7 \
 INSERT_GENTCONF_BGQ \
+\
+INSERT_GENTCONF_Z15 \
 \
 INSERT_GENTCONF_RV32I \
 INSERT_GENTCONF_RV64I \
