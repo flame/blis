@@ -86,14 +86,6 @@ void bli_caxpyf_zen_int_4
     scomplex            chi2;
     scomplex            chi3;
 
-
-    dim_t setPlusOne = 1;
-
-    if ( bli_is_conj(conja) )
-    {
-        setPlusOne = -1;
-    }
-
     // If either dimension is zero, or if alpha is zero, return early.
     if ( bli_zero_dim2( m, b_n ) || bli_ceq0( *alpha ) ) return;
 
@@ -176,14 +168,14 @@ void bli_caxpyf_zen_int_4
         ymm13 = _mm256_setzero_ps();
 
             // broadcast real & imag parts of 4 elements of x
-        ymm0 = _mm256_broadcast_ss(&chi0.real); // real part of x0
-        ymm1 = _mm256_broadcast_ss(&chi0.imag); // imag part of x0
-        ymm2 = _mm256_broadcast_ss(&chi1.real); // real part of x1
-        ymm3 = _mm256_broadcast_ss(&chi1.imag); // imag part of x1
-        ymm4 = _mm256_broadcast_ss(&chi2.real); // real part of x2
-        ymm5 = _mm256_broadcast_ss(&chi2.imag); // imag part of x2
-        ymm6 = _mm256_broadcast_ss(&chi3.real); // real part of x3
-        ymm7 = _mm256_broadcast_ss(&chi3.imag); // imag part of x3
+        ymm0 = _mm256_set1_ps(bli_creal(chi0)); // real part of x0
+        ymm1 = _mm256_set1_ps(bli_cimag(chi0)); // imag part of x0
+        ymm2 = _mm256_set1_ps(bli_creal(chi1)); // real part of x1
+        ymm3 = _mm256_set1_ps(bli_cimag(chi1)); // imag part of x1
+        ymm4 = _mm256_set1_ps(bli_creal(chi2)); // real part of x2
+        ymm5 = _mm256_set1_ps(bli_cimag(chi2)); // imag part of x2
+        ymm6 = _mm256_set1_ps(bli_creal(chi3)); // real part of x3
+        ymm7 = _mm256_set1_ps(bli_cimag(chi3)); // imag part of x3
 
         for(i = 0; i < n1; i++)
         {
@@ -246,15 +238,10 @@ void bli_caxpyf_zen_int_4
             const scomplex a2c = *(scomplex*)ap[2];
             const scomplex a3c = *(scomplex*)ap[3];
 
-            y0c.real += chi0.real * a0c.real - chi0.imag * a0c.imag * setPlusOne;
-            y0c.real += chi1.real * a1c.real - chi1.imag * a1c.imag * setPlusOne;
-            y0c.real += chi2.real * a2c.real - chi2.imag * a2c.imag * setPlusOne;
-            y0c.real += chi3.real * a3c.real - chi3.imag * a3c.imag * setPlusOne;
-
-            y0c.imag += chi0.imag * a0c.real + chi0.real * a0c.imag * setPlusOne;
-            y0c.imag += chi1.imag * a1c.real + chi1.real * a1c.imag * setPlusOne;
-            y0c.imag += chi2.imag * a2c.real + chi2.real * a2c.imag * setPlusOne;
-            y0c.imag += chi3.imag * a3c.real + chi3.real * a3c.imag * setPlusOne;
+            bli_caxpys( chi0, a0c, y0c );
+            bli_caxpys( chi1, a1c, y0c );
+            bli_caxpys( chi2, a2c, y0c );
+            bli_caxpys( chi3, a3c, y0c );
 
             *(scomplex*)yp = y0c;
 
@@ -267,6 +254,30 @@ void bli_caxpyf_zen_int_4
     //PASTEMAC(c,fprintm)(stdout, "Y after A*x in axpyf",m, 1, (scomplex*)y, 1, 1, "%4.1f", "");
 
     }
+    else if (bli_is_conj(conja))
+    {
+        for (i = 0 ; (i + 0) < m ; ++i )
+        {
+            scomplex       y0c = *(scomplex*)yp;
+            const scomplex a0c = *(scomplex*)ap[0];
+            const scomplex a1c = *(scomplex*)ap[1];
+            const scomplex a2c = *(scomplex*)ap[2];
+            const scomplex a3c = *(scomplex*)ap[3];
+
+            bli_taxpyjs( c,c,c,c, chi0, a0c, y0c );
+            bli_taxpyjs( c,c,c,c, chi1, a1c, y0c );
+            bli_taxpyjs( c,c,c,c, chi2, a2c, y0c );
+            bli_taxpyjs( c,c,c,c, chi3, a3c, y0c );
+
+            *(scomplex*)yp = y0c;
+
+            ap[0] += inca;
+            ap[1] += inca;
+            ap[2] += inca;
+            ap[3] += inca;
+            yp += incy;
+        }
+    }
     else
     {
         for (i = 0 ; (i + 0) < m ; ++i )
@@ -277,15 +288,10 @@ void bli_caxpyf_zen_int_4
             const scomplex a2c = *(scomplex*)ap[2];
             const scomplex a3c = *(scomplex*)ap[3];
 
-            y0c.real += chi0.real * a0c.real - chi0.imag * a0c.imag * setPlusOne;
-            y0c.real += chi1.real * a1c.real - chi1.imag * a1c.imag * setPlusOne;
-            y0c.real += chi2.real * a2c.real - chi2.imag * a2c.imag * setPlusOne;
-            y0c.real += chi3.real * a3c.real - chi3.imag * a3c.imag * setPlusOne;
-
-            y0c.imag += chi0.imag * a0c.real + chi0.real * a0c.imag * setPlusOne;
-            y0c.imag += chi1.imag * a1c.real + chi1.real * a1c.imag * setPlusOne;
-            y0c.imag += chi2.imag * a2c.real + chi2.real * a2c.imag * setPlusOne;
-            y0c.imag += chi3.imag * a3c.real + chi3.real * a3c.imag * setPlusOne;
+            bli_taxpys( c,c,c,c, chi0, a0c, y0c );
+            bli_taxpys( c,c,c,c, chi1, a1c, y0c );
+            bli_taxpys( c,c,c,c, chi2, a2c, y0c );
+            bli_taxpys( c,c,c,c, chi3, a3c, y0c );
 
             *(scomplex*)yp = y0c;
 
@@ -327,8 +333,8 @@ void bli_zaxpyf_zen_int_4
     {
         __m128d x_vec, alpha_real, alpha_imag, temp[2];
 
-        alpha_real = _mm_set1_pd(((*alpha).real));
-        alpha_imag = _mm_set1_pd(((*alpha).imag));
+        alpha_real = _mm_set1_pd( bli_zreal( *alpha ) );
+        alpha_imag = _mm_set1_pd( bli_zimag( *alpha ) );
 
         for (dim_t i = 0; i < b_n; ++i)
         {
@@ -404,8 +410,8 @@ void bli_zaxpyf_zen_int_4
 
     if (!(bli_zeq1(*alpha)))
     {
-        alpha_real = _mm_set1_pd(((*alpha).real));
-        alpha_imag = _mm_set1_pd(((*alpha).imag));
+        alpha_real = _mm_set1_pd( bli_zreal( *alpha ) );
+        alpha_imag = _mm_set1_pd( bli_zimag( *alpha ) );
 
         temp[0] = _mm_mul_pd(x_vec[0], alpha_real);
         temp[1] = _mm_mul_pd(x_vec[0], alpha_imag);
@@ -466,14 +472,14 @@ void bli_zaxpyf_zen_int_4
         v4df_t ymm12, ymm13, ymm14, ymm15;
 
         // broadcast real & imag parts of 4 elements of x
-        ymm0.v = _mm256_broadcast_sd(&chi0.real); // real part of x0
-        ymm1.v = _mm256_broadcast_sd(&chi0.imag); // imag part of x0
-        ymm2.v = _mm256_broadcast_sd(&chi1.real); // real part of x1
-        ymm3.v = _mm256_broadcast_sd(&chi1.imag); // imag part of x1
-        ymm4.v = _mm256_broadcast_sd(&chi2.real); // real part of x2
-        ymm5.v = _mm256_broadcast_sd(&chi2.imag); // imag part of x2
-        ymm6.v = _mm256_broadcast_sd(&chi3.real); // real part of x3
-        ymm7.v = _mm256_broadcast_sd(&chi3.imag); // imag part of x3
+        ymm0.v = _mm256_set1_pd(bli_zreal(chi0)); // real part of x0
+        ymm1.v = _mm256_set1_pd(bli_zimag(chi0)); // imag part of x0
+        ymm2.v = _mm256_set1_pd(bli_zreal(chi1)); // real part of x1
+        ymm3.v = _mm256_set1_pd(bli_zimag(chi1)); // imag part of x1
+        ymm4.v = _mm256_set1_pd(bli_zreal(chi2)); // real part of x2
+        ymm5.v = _mm256_set1_pd(bli_zimag(chi2)); // imag part of x2
+        ymm6.v = _mm256_set1_pd(bli_zreal(chi3)); // real part of x3
+        ymm7.v = _mm256_set1_pd(bli_zimag(chi3)); // imag part of x3
 
         if (bli_is_noconj(conja))
         {
@@ -736,14 +742,14 @@ void bli_zaxpyf_zen_int_4
     __m128d a_vec[4], y_vec, inter[2];
 
     // broadcast real & imag parts of 4 elements of x
-    x_vec[0] = _mm_set1_pd(chi0.real); // real part of x0
-    x_vec[1] = _mm_set1_pd(chi0.imag); // imag part of x0
-    x_vec[2] = _mm_set1_pd(chi1.real); // real part of x1
-    x_vec[3] = _mm_set1_pd(chi1.imag); // imag part of x1
-    x_vec[4] = _mm_set1_pd(chi2.real); // real part of x2
-    x_vec[5] = _mm_set1_pd(chi2.imag); // imag part of x2
-    x_vec[6] = _mm_set1_pd(chi3.real); // real part of x3
-    x_vec[7] = _mm_set1_pd(chi3.imag); // imag part of x3
+    x_vec[0] = _mm_set1_pd(bli_zreal(chi0)); // real part of x0
+    x_vec[1] = _mm_set1_pd(bli_zimag(chi0)); // imag part of x0
+    x_vec[2] = _mm_set1_pd(bli_zreal(chi1)); // real part of x1
+    x_vec[3] = _mm_set1_pd(bli_zimag(chi1)); // imag part of x1
+    x_vec[4] = _mm_set1_pd(bli_zreal(chi2)); // real part of x2
+    x_vec[5] = _mm_set1_pd(bli_zimag(chi2)); // imag part of x2
+    x_vec[6] = _mm_set1_pd(bli_zreal(chi3)); // real part of x3
+    x_vec[7] = _mm_set1_pd(bli_zimag(chi3)); // imag part of x3
 
     if (bli_is_noconj(conja))
     {

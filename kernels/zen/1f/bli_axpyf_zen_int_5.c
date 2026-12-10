@@ -342,7 +342,7 @@ void bli_daxpyf_zen_int_5
     double* restrict y0;
 
     v4df_t           chiv[5], a_vec[20], yv[4];
-    
+
     double           chi[5];
 
     // If either dimension is zero, or if alpha is zero, return early.
@@ -722,7 +722,7 @@ void bli_daxpyf_zen_int_16x2
 
     v2df_t           a40v, a41v;
 
-    v2df_t           y4v; 
+    v2df_t           y4v;
     // If either dimension is zero, or if alpha is zero, return early.
     if ( bli_zero_dim2( m, b_n ) || bli_deq0( *alpha ) ) return;
 
@@ -1482,17 +1482,17 @@ void bli_caxpyf_zen_int_5
     bli_cscals( *alpha, chi4 );
 
     // Broadcast the (alpha*chi?) scalars to all elements of vector registers.
-    chi0v.v = _mm256_broadcast_ss( &chi0.real );
-    chi1v.v = _mm256_broadcast_ss( &chi1.real );
-    chi2v.v = _mm256_broadcast_ss( &chi2.real );
-    chi3v.v = _mm256_broadcast_ss( &chi3.real );
-    chi4v.v = _mm256_broadcast_ss( &chi4.real );
+    chi0v.v = _mm256_set1_ps( bli_creal( chi0 ) );
+    chi1v.v = _mm256_set1_ps( bli_creal( chi1 ) );
+    chi2v.v = _mm256_set1_ps( bli_creal( chi2 ) );
+    chi3v.v = _mm256_set1_ps( bli_creal( chi3 ) );
+    chi4v.v = _mm256_set1_ps( bli_creal( chi4 ) );
 
-    chi5v.v = _mm256_broadcast_ss( &chi0.imag );
-    chi6v.v = _mm256_broadcast_ss( &chi1.imag );
-    chi7v.v = _mm256_broadcast_ss( &chi2.imag );
-    chi8v.v = _mm256_broadcast_ss( &chi3.imag );
-    chi9v.v = _mm256_broadcast_ss( &chi4.imag );
+    chi5v.v = _mm256_set1_ps( bli_cimag( chi0 ) );
+    chi6v.v = _mm256_set1_ps( bli_cimag( chi1 ) );
+    chi7v.v = _mm256_set1_ps( bli_cimag( chi2 ) );
+    chi8v.v = _mm256_set1_ps( bli_cimag( chi3 ) );
+    chi9v.v = _mm256_set1_ps( bli_cimag( chi4 ) );
 
     // If there are vectorized iterations, perform them with vector
     // instructions.
@@ -1676,7 +1676,10 @@ void bli_caxpyf_zen_int_5
             a3 += n_elem_per_reg ;
             a4 += n_elem_per_reg ;
         }
+    }
 
+    if (bli_is_conj(conja))
+    {
         // If there are leftover iterations, perform them with scalar code.
         for ( ; (i + 0) < m ; ++i )
         {
@@ -1688,51 +1691,40 @@ void bli_caxpyf_zen_int_5
             const scomplex a3c = *a3;
             const scomplex a4c = *a4;
 
-            y0c.real += chi0.real * a0c.real - chi0.imag * a0c.imag * setPlusOne;
-            y0c.real += chi1.real * a1c.real - chi1.imag * a1c.imag * setPlusOne;
-            y0c.real += chi2.real * a2c.real - chi2.imag * a2c.imag * setPlusOne;
-            y0c.real += chi3.real * a3c.real - chi3.imag * a3c.imag * setPlusOne;
-            y0c.real += chi4.real * a4c.real - chi4.imag * a4c.imag * setPlusOne;
-
-            y0c.imag += chi0.imag * a0c.real + chi0.real * a0c.imag * setPlusOne;
-            y0c.imag += chi1.imag * a1c.real + chi1.real * a1c.imag * setPlusOne;
-            y0c.imag += chi2.imag * a2c.real + chi2.real * a2c.imag * setPlusOne;
-            y0c.imag += chi3.imag * a3c.real + chi3.real * a3c.imag * setPlusOne;
-            y0c.imag += chi4.imag * a4c.real + chi4.real * a4c.imag * setPlusOne;
+            bli_taxpyjs( c,c,c,c, chi0, a0c, y0c );
+            bli_taxpyjs( c,c,c,c, chi1, a1c, y0c );
+            bli_taxpyjs( c,c,c,c, chi2, a2c, y0c );
+            bli_taxpyjs( c,c,c,c, chi3, a3c, y0c );
+            bli_taxpyjs( c,c,c,c, chi4, a4c, y0c );
 
             *y0 = y0c;
 
-            a0 += 1;
-            a1 += 1;
-            a2 += 1;
-            a3 += 1;
-            a4 += 1;
-            y0 += 1;
+            a0 += inca;
+            a1 += inca;
+            a2 += inca;
+            a3 += inca;
+            a4 += inca;
+            y0 += incy;
         }
-
     }
     else
     {
+        // If there are leftover iterations, perform them with scalar code.
         for ( ; (i + 0) < m ; ++i )
         {
             scomplex       y0c = *y0;
+
             const scomplex a0c = *a0;
             const scomplex a1c = *a1;
             const scomplex a2c = *a2;
             const scomplex a3c = *a3;
             const scomplex a4c = *a4;
 
-            y0c.real += chi0.real * a0c.real - chi0.imag * a0c.imag * setPlusOne;
-            y0c.real += chi1.real * a1c.real - chi1.imag * a1c.imag * setPlusOne;
-            y0c.real += chi2.real * a2c.real - chi2.imag * a2c.imag * setPlusOne;
-            y0c.real += chi3.real * a3c.real - chi3.imag * a3c.imag * setPlusOne;
-            y0c.real += chi4.real * a4c.real - chi4.imag * a4c.imag * setPlusOne;
-
-            y0c.imag += chi0.imag * a0c.real + chi0.real * a0c.imag * setPlusOne;
-            y0c.imag += chi1.imag * a1c.real + chi1.real * a1c.imag * setPlusOne;
-            y0c.imag += chi2.imag * a2c.real + chi2.real * a2c.imag * setPlusOne;
-            y0c.imag += chi3.imag * a3c.real + chi3.real * a3c.imag * setPlusOne;
-            y0c.imag += chi4.imag * a4c.real + chi4.real * a4c.imag * setPlusOne;
+            bli_taxpys( c,c,c,c, chi0, a0c, y0c );
+            bli_taxpys( c,c,c,c, chi1, a1c, y0c );
+            bli_taxpys( c,c,c,c, chi2, a2c, y0c );
+            bli_taxpys( c,c,c,c, chi3, a3c, y0c );
+            bli_taxpys( c,c,c,c, chi4, a4c, y0c );
 
             *y0 = y0c;
 
@@ -1782,7 +1774,6 @@ void bli_zaxpyf_zen_int_5
 	const dim_t              n_iter_unroll  = 2;
 
 	dim_t                    i = 0;
-	dim_t                    setPlusOne = 1;
 
 	v4df_t                   chi0v, chi1v, chi2v, chi3v, chi4v;
 	v4df_t                   chi5v, chi6v, chi7v, chi8v, chi9v;
@@ -1802,11 +1793,6 @@ void bli_zaxpyf_zen_int_5
 	dcomplex* restrict       a4;
 
 	dcomplex*                restrict y0;
-
-
-	if ( bli_is_conj(conja) ){
-		setPlusOne = -1;
-	}
 
 	// If either dimension is zero, or if alpha is zero, return early.
 	if ( bli_zero_dim2( m, b_n ) || bli_zeq0( *alpha ) ) return;
@@ -1838,7 +1824,7 @@ void bli_zaxpyf_zen_int_5
 				 cntx
 				);
 		}
-        
+
 		return;
 	}
 
@@ -1878,17 +1864,17 @@ void bli_zaxpyf_zen_int_5
 	bli_zscals( *alpha, chi4 );
 
 	// Broadcast the (alpha*chi?) scalars to all elements of vector registers.
-	chi0v.v = _mm256_broadcast_sd( &chi0.real );
-	chi1v.v = _mm256_broadcast_sd( &chi1.real );
-	chi2v.v = _mm256_broadcast_sd( &chi2.real );
-	chi3v.v = _mm256_broadcast_sd( &chi3.real );
-	chi4v.v = _mm256_broadcast_sd( &chi4.real );
+	chi0v.v = _mm256_set1_pd( bli_zreal( chi0 ) );
+	chi1v.v = _mm256_set1_pd( bli_zreal( chi1 ) );
+	chi2v.v = _mm256_set1_pd( bli_zreal( chi2 ) );
+	chi3v.v = _mm256_set1_pd( bli_zreal( chi3 ) );
+	chi4v.v = _mm256_set1_pd( bli_zreal( chi4 ) );
 
-	chi5v.v = _mm256_broadcast_sd( &chi0.imag );
-	chi6v.v = _mm256_broadcast_sd( &chi1.imag );
-	chi7v.v = _mm256_broadcast_sd( &chi2.imag );
-	chi8v.v = _mm256_broadcast_sd( &chi3.imag );
-	chi9v.v = _mm256_broadcast_sd( &chi4.imag );
+	chi5v.v = _mm256_set1_pd( bli_zimag( chi0 ) );
+	chi6v.v = _mm256_set1_pd( bli_zimag( chi1 ) );
+	chi7v.v = _mm256_set1_pd( bli_zimag( chi2 ) );
+	chi8v.v = _mm256_set1_pd( bli_zimag( chi3 ) );
+	chi9v.v = _mm256_set1_pd( bli_zimag( chi4 ) );
 
 	// If there are vectorized iterations, perform them with vector
 	// instructions.
@@ -2226,73 +2212,62 @@ void bli_zaxpyf_zen_int_5
 			a4 +=  n_iter_unroll;
 
 		}
+    }
 
-		// If there are leftover iterations, perform them with scalar code.
-		for ( ; (i + 0) < m ; ++i )
-		{
-			dcomplex       y0c = *y0;
+    if (bli_is_conj(conja))
+    {
+    	for ( ; (i + 0) < m ; ++i )
+    	{
+    		dcomplex       y0c = *y0;
 
-			const dcomplex a0c = *a0;
-			const dcomplex a1c = *a1;
-			const dcomplex a2c = *a2;
-			const dcomplex a3c = *a3;
-			const dcomplex a4c = *a4;
+    		const dcomplex a0c = *a0;
+    		const dcomplex a1c = *a1;
+    		const dcomplex a2c = *a2;
+    		const dcomplex a3c = *a3;
+    		const dcomplex a4c = *a4;
 
-			y0c.real += chi0.real * a0c.real - chi0.imag * a0c.imag * setPlusOne;
-			y0c.real += chi1.real * a1c.real - chi1.imag * a1c.imag * setPlusOne;
-			y0c.real += chi2.real * a2c.real - chi2.imag * a2c.imag * setPlusOne;
-			y0c.real += chi3.real * a3c.real - chi3.imag * a3c.imag * setPlusOne;
-			y0c.real += chi4.real * a4c.real - chi4.imag * a4c.imag * setPlusOne;
+            bli_taxpyjs( z,z,z,z, chi0, a0c, y0c );
+            bli_taxpyjs( z,z,z,z, chi1, a1c, y0c );
+            bli_taxpyjs( z,z,z,z, chi2, a2c, y0c );
+            bli_taxpyjs( z,z,z,z, chi3, a3c, y0c );
+            bli_taxpyjs( z,z,z,z, chi4, a4c, y0c );
 
-			y0c.imag += chi0.imag * a0c.real + chi0.real * a0c.imag * setPlusOne;
-			y0c.imag += chi1.imag * a1c.real + chi1.real * a1c.imag * setPlusOne;
-			y0c.imag += chi2.imag * a2c.real + chi2.real * a2c.imag * setPlusOne;
-			y0c.imag += chi3.imag * a3c.real + chi3.real * a3c.imag * setPlusOne;
-			y0c.imag += chi4.imag * a4c.real + chi4.real * a4c.imag * setPlusOne;
+    		*y0 = y0c;
 
-			*y0 = y0c;
+    		a0 += inca;
+    		a1 += inca;
+    		a2 += inca;
+    		a3 += inca;
+    		a4 += inca;
+    		y0 += incy;
+    	}
+    }
+    else
+    {
+    	for ( ; (i + 0) < m ; ++i )
+    	{
+    		dcomplex       y0c = *y0;
 
-			a0 += 1;
-			a1 += 1;
-			a2 += 1;
-			a3 += 1;
-			a4 += 1;
-			y0 += 1;
-		}
-	}
-	else
-	{
-		for ( ; (i + 0) < m ; ++i )
-		{
-			dcomplex       y0c = *y0;
+    		const dcomplex a0c = *a0;
+    		const dcomplex a1c = *a1;
+    		const dcomplex a2c = *a2;
+    		const dcomplex a3c = *a3;
+    		const dcomplex a4c = *a4;
 
-			const dcomplex a0c = *a0;
-			const dcomplex a1c = *a1;
-			const dcomplex a2c = *a2;
-			const dcomplex a3c = *a3;
-			const dcomplex a4c = *a4;
+            bli_taxpys( z,z,z,z, chi0, a0c, y0c );
+            bli_taxpys( z,z,z,z, chi1, a1c, y0c );
+            bli_taxpys( z,z,z,z, chi2, a2c, y0c );
+            bli_taxpys( z,z,z,z, chi3, a3c, y0c );
+            bli_taxpys( z,z,z,z, chi4, a4c, y0c );
 
-			y0c.real += chi0.real * a0c.real - chi0.imag * a0c.imag * setPlusOne;
-			y0c.real += chi1.real * a1c.real - chi1.imag * a1c.imag * setPlusOne;
-			y0c.real += chi2.real * a2c.real - chi2.imag * a2c.imag * setPlusOne;
-			y0c.real += chi3.real * a3c.real - chi3.imag * a3c.imag * setPlusOne;
-			y0c.real += chi4.real * a4c.real - chi4.imag * a4c.imag * setPlusOne;
+    		*y0 = y0c;
 
-			y0c.imag += chi0.imag * a0c.real + chi0.real * a0c.imag * setPlusOne;
-			y0c.imag += chi1.imag * a1c.real + chi1.real * a1c.imag * setPlusOne;
-			y0c.imag += chi2.imag * a2c.real + chi2.real * a2c.imag * setPlusOne;
-			y0c.imag += chi3.imag * a3c.real + chi3.real * a3c.imag * setPlusOne;
-			y0c.imag += chi4.imag * a4c.real + chi4.real * a4c.imag * setPlusOne;
-
-			*y0 = y0c;
-
-			a0 += inca;
-			a1 += inca;
-			a2 += inca;
-			a3 += inca;
-			a4 += inca;
-			y0 += incy;
-		}
-
-	}
+    		a0 += inca;
+    		a1 += inca;
+    		a2 += inca;
+    		a3 += inca;
+    		a4 += inca;
+    		y0 += incy;
+    	}
+    }
 }

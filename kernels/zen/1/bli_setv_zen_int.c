@@ -254,15 +254,15 @@ void bli_csetv_zen_int
   scomplex alpha_conj =  *alpha;
 
   // Handle conjugation of alpha
-  if( bli_is_conj( conjalpha ) ) alpha_conj.imag = -alpha_conj.imag;
+  if( bli_is_conj( conjalpha ) ) bli_tconjs( c, alpha_conj );
 
   if ( incx == 1 )
   {
     __m256 alphaRv, alphaIv, alphav;
 
     // Broadcast the scomplex alpha value
-    alphaRv = _mm256_broadcast_ss( &(alpha_conj.real) );
-    alphaIv = _mm256_broadcast_ss( &(alpha_conj.imag) );
+    alphaRv = _mm256_set1_ps( bli_creal( alpha_conj ) );
+    alphaIv = _mm256_set1_ps( bli_cimag( alpha_conj ) );
     alphav = _mm256_unpacklo_ps( alphaRv, alphaIv );
 
     // The condition n & ~0x3F => n & 0xFFFFFFC0
@@ -332,8 +332,8 @@ void bli_csetv_zen_int
   // Code-section for non-unit stride
   for( ; i < n; i += 1 )
   {
-    *x0       = alpha_conj.real;
-    *(x0 + 1) = alpha_conj.imag;
+    *x0       = bli_creal( alpha_conj );
+    *(x0 + 1) = bli_cimag( alpha_conj );
 
     x0 += 2 * incx;
   }
@@ -349,7 +349,7 @@ void bli_zsetv_zen_int
        const cntx_t* cntx
      )
 {
-  dcomplex* alpha = (dcomplex *)alpha0;
+  dcomplex alpha_conj = *(dcomplex *)alpha0;
   dcomplex* x = x00;
   // Declaring and initializing local variables and pointers
   const dim_t num_elem_per_reg = 4;
@@ -360,14 +360,16 @@ void bli_zsetv_zen_int
   if ( bli_zero_dim1( n ) ) return;
 
   // Handle conjugation of alpha
-  if( bli_is_conj( conjalpha ) ) alpha->imag = -alpha->imag;
+  if( bli_is_conj( conjalpha ) ) bli_tconjs( z, alpha_conj );
 
   if ( incx == 1 )
   {
+	__m128d alphav128;
     __m256d alphav;
 
     // Broadcast the dcomplex alpha value
-    alphav = _mm256_broadcast_pd( (const __m128d *)alpha );
+	alphav128 = _mm_set_pd( bli_zimag( alpha_conj ), bli_zreal( alpha_conj ) );
+    alphav = _mm256_set_m128d( alphav128, alphav128 );
 
     // The condition n & ~0x1F => n & 0xFFFFFFE0
     // This sets the lower 5 bits to 0 and results in multiples of 32
@@ -439,7 +441,7 @@ void bli_zsetv_zen_int
   if ( i < n )
   {
     __m128d alphav;
-    alphav = _mm_loadu_pd((const double*)alpha);
+    alphav = _mm_set_pd( bli_zimag( alpha_conj ), bli_zreal( alpha_conj ) );
 
     for( ; i < n; i += 1 )
     {
