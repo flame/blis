@@ -3,11 +3,9 @@ _Recipient of the **[2023 James H. Wilkinson Prize for Numerical Software](https
 _Recipient of the **[2020 SIAM Activity Group on Supercomputing Best Paper Prize](https://www.siam.org/prizes-recognition/activity-group-prizes/detail/siag-sc-best-paper-prize)**_
 
 
-![The BLIS cat is sleeping.](http://www.cs.utexas.edu/users/field/blis_cat.png)
+![The BLIS cat is sleeping.](https://github.com/flame/blis/blob/master/resources/blis-cat.png)
 
 [![Build Status (CircleCI)](https://dl.circleci.com/status-badge/img/gh/flame/blis/tree/master.svg?style=svg)](https://dl.circleci.com/status-badge/redirect/gh/flame/blis/tree/master)
-[![Build Status (TravisCI)](https://api.travis-ci.com/flame/blis.svg?branch=master)](https://app.travis-ci.com/github/flame/blis)
-[![Build Status (Appveyor)](https://ci.appveyor.com/api/projects/status/github/flame/blis?branch=master&svg=true)](https://ci.appveyor.com/project/shpc/blis/branch/master)
 
 [<img alt="Discord logo" title="Join us on Discord!" height="32px" src="docs/images/discord.svg" />](docs/Discord.md)
 
@@ -412,7 +410,7 @@ versiontags at any time by executing:
 branches rather than tags, and thus will not show up in the list of tagged
 versions.
 
-2. **Download a source release via a tarball/zip file.**
+1. **Download a source release via a tarball/zip file.**
 If you would like to stick to the code that is included in official releases
 and don't need the convenience of pulling in the latest changes via `git`, you
 may download either a tarball or zip file of BLIS's latest
@@ -423,7 +421,7 @@ checking out, the `git` tag `x.y.z`.)
 We consider this option to be less than ideal for some people since you will
 not be able to update your code with a simple `git pull` command.
 
-3. **Download a source repository via a zip file.**
+1. **Download a source repository via a zip file.**
 If you are uncomfortable with using `git` but would still like the latest
 stable commits, we recommend that you download BLIS as a zip file.
 
@@ -431,7 +429,7 @@ stable commits, we recommend that you download BLIS as a zip file.
 click on the green button above the file listing near the top of this page.
 This should reveal a link for downloading the zip file.
 
-4. **Download a binary package specific to your OS.**
+1. **Download a binary package specific to your OS.**
 While we don't recommend this as the first choice for most users, we provide
 links to community members who generously maintain BLIS packages for various
 Linux distributions such as Debian Unstable and EPEL/Fedora. Please see the
