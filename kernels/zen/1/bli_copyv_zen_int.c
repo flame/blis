@@ -457,8 +457,8 @@ void bli_ccopyv_zen_int
 		for (; i < n; i += 1)
 		{
 			scomplex temp = *x0;
-      temp.imag = -temp.imag;
-      *y0 = temp;
+			bli_tconjs( c, temp );
+			*y0 = temp;
 
 			x0 += incx;
 			y0 += incy;
@@ -540,7 +540,7 @@ void bli_ccopyv_zen_int
 		}
 		for (; i < n; i += 1)
 		{
-      *y0 = *x0;
+			*y0 = *x0;
 
 			x0 += incx;
 			y0 += incy;
@@ -569,7 +569,6 @@ void bli_zcopyv_zen_int
 
 	if (bli_is_conj(conjx))
 	{
-
 		if (incx == 1 && incy == 1)
 		{
 			const dim_t n_elem_per_reg = 2;
@@ -734,7 +733,6 @@ void bli_zcopyv_zen_int
 	}
 	else
 	{
-
 		if (incx == 1 && incy == 1)
 		{
 			const dim_t n_elem_per_reg = 2;
