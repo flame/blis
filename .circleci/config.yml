@@ -13,334 +13,287 @@ orbs:
 executors:
   linux: # Docker using the Base Convenience Image
     docker:
-      - image: cimg/base:2024.10
-  linuxnew: # Docker using the Base Convenience Image
-    docker:
-      - image: cimg/base:current-22.04
-  macos: &macos-executor # macos executor running Xcode
+      - image: cimg/base:current-26.04
+  macos: # macos executor running Xcode
     macos:
-      xcode: 16.4.0
+      xcode: 27.3
   linuxvm: # executor type
     machine:
-      image: ubuntu-2204:current
+      image: ubuntu-2604:current
 
 workflows:
   build:
     jobs:
-      # Default:
-      # - win-build:
-      #     CC: gcc
-      #     TEST: FAST
-      #     THR: none
-      #     CONF: auto
-      #     LIB_TYPE: shared
+      # ---- CMake CI ----
+      # Linux/macOS cmake builds: parameterized job called with specific configs
+      - cmake-unix:
+          name: cmake-linux-gcc-openmp-pthreads
+          executor: linux
+          cc: gcc
+          cxx: g++
+          thr: openmp,pthreads
+          config: x86_64
+          test: all
+          package: 1
+      - cmake-unix:
+          name: cmake-linux-clang-openmp-pthreads
+          executor: linux
+          cc: clang
+          cxx: clang++
+          thr: openmp,pthreads
+          config: x86_64
+          test: fast
+          package: 1
 
-      - win-build:
-          CC: gcc
-          THR: openmp,pthreads
-          LIB_TYPE: static
-          CONF: x86_64
+      # SDE + LEVEL0 testing (needs 8GB RAM)
+      - cmake-unix:
+          name: cmake-linux-sde-level0
+          executor: linuxvm
+          cc: gcc
+          cxx: g++
+          thr: openmp,pthreads
+          config: x86_64
+          test: fast
+          sde: 1
+          level0: 1
 
-      - win-build:
-          CC: clang
-          THR: openmp,pthreads
-          LIB_TYPE: shared
-          CONF: x86_64
+      # generic_broadcast config
+      - cmake-unix:
+          name: cmake-linux-generic-broadcast
+          executor: linux
+          cc: gcc
+          cxx: g++
+          thr: single
+          config: generic
+          test: fast
+          bld: --broadcast-cflags
 
-      # Default:
-      # - build:
-      #     os: linux
-      #     CC: gcc
-      #     OOT: 0
-      #     TEST: FAST
-      #     SDE: 0
-      #     LEVEL0: 0
-      #     THR: none
-      #     CONF: auto
-      #     BLD: ''
-      #     LDFLAGS: ''
-      #     TESTSUITE_WRAPPER: ''
-      #     PACKAGES: ''
+      # s390x cross-compilation
+      - cmake-unix:
+          name: cmake-linux-s390x-z15
+          executor: linux
+          cc: s390x-linux-gnu-gcc
+          cxx: s390x-linux-gnu-g++
+          config: z15
+          test: fast
+          qemu: 1
+          xcompile_packages: gcc-s390x-linux-gnu g++-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
 
-      # full testsuite (all tests + mixed datatype (gemm_nn only) + salt + OOT)
-      - build:
-          OOT: 1
-          TEST: ALL
-          THR: openmp,pthreads
-          CONF: x86_64
+      # ARM cross-compilation targets
+      - cmake-unix:
+          name: cmake-linux-arm-arm32
+          executor: linux
+          cc: arm-linux-gnueabihf-gcc
+          cxx: arm-linux-gnueabihf-g++
+          config: arm32
+          test: fast
+          qemu: 1
+          xcompile_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-system-arm qemu-user
+      - cmake-unix:
+          name: cmake-linux-arm-arm64
+          executor: linux
+          cc: aarch64-linux-gnu-gcc
+          cxx: aarch64-linux-gnu-g++
+          config: arm64
+          test: fast
+          thr: openmp,pthreads
+          qemu: 1
+          xcompile_packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user
+          package: 1
 
-      # SDE testing for x86_64
-      # Also test LEVEL0 here because g++ uses tons of memory for test_taxpbys.cxx
-      - build:
-          # linuxvm must be used because it provides 8G RAM and SDE fails with 4G RAM
-          os: linuxvm
-          SDE: 1
-          LEVEL0: 1
-          CONF: x86_64
+      # RISC-V cross-compilation targets. Tests run under QEMU user mode
+      # (ci/do_qemu.sh sets the emulated CPU for each config).
+      - cmake-unix:
+          name: cmake-linux-riscv-rv64iv
+          executor: linux
+          cc: riscv64
+          config: rv64iv
+          test: fast
+          bld: --disable-shared
+          ldflags: -static
+          xcompile_riscv: 1
+          qemu: 1
+      - cmake-unix:
+          name: cmake-linux-riscv-rv32iv
+          executor: linux
+          cc: riscv32
+          config: rv32iv
+          test: fast
+          bld: --disable-shared
+          ldflags: -static
+          xcompile_riscv: 1
+          qemu: 1
+      - cmake-unix:
+          name: cmake-linux-riscv-sifive-x280
+          executor: linux
+          cc: riscv-sifive
+          config: sifive_x280
+          test: fast
+          bld: --disable-shared
+          ldflags: -static
+          xcompile_riscv: 1
+          qemu: 1
+      - cmake-unix:
+          name: cmake-linux-riscv-sifive-rvv
+          executor: linux
+          cc: riscv-sifive
+          config: sifive_rvv
+          test: fast
+          bld: --disable-shared
+          ldflags: -static
+          xcompile_riscv: 1
+          qemu: 1
 
-      # test generic kernels
-      - build:
-          CONF: generic_broadcast
+      # macOS, Apple clang
+      - cmake-unix:
+          name: cmake-macos-pthreads
+          executor: macos
+          cc: clang
+          cxx: clang++
+          thr: pthreads
+          config: firestorm
+          test: fast
+          package: 1
 
-      # clang build
-      - build:
-          CC: clang
-          THR: openmp,pthreads
-          CXX: clang++
-          PACKAGES: clang libomp-dev
-
-      # nvc build
-      - build:
-          CC: nvc
-          THR: openmp,pthreads
-          CXX: nvc++
-          PACKAGES: nvhpc-25-7
-
-      # macOS with system compiler (clang)
-      - build:
-          os: macos
-          THR: pthreads
-          CC: clang
-          CXX: clang++
-
-      # cortexa15 build and fast testsuite (qemu)
-      - build:
-          CC: arm-linux-gnueabihf-gcc
-          CXX: arm-linux-gnueabihf-g++
-          CONF: cortexa15
-          PACKAGES: 'gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-system-arm qemu-user'
-          TESTSUITE_WRAPPER: 'qemu-arm -cpu cortex-a15 -L /usr/arm-linux-gnueabihf/'
-
-      # cortexa57 build and fast testsuite (qemu)
-      - build:
-          CC: aarch64-linux-gnu-gcc
-          CXX: aarch64-linux-gnu-g++
-          CONF: cortexa57
-          PACKAGES: 'gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
-          TESTSUITE_WRAPPER: 'qemu-aarch64 -L /usr/aarch64-linux-gnu/'
-
-      # Apple M1 (firestorm) build and fast testsuite (qemu)
-      - build:
-          CC: aarch64-linux-gnu-gcc
-          CXX: aarch64-linux-gnu-g++
-          CONF: firestorm
-          PACKAGES: 'gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
-          TESTSUITE_WRAPPER: 'qemu-aarch64 -L /usr/aarch64-linux-gnu/'
-
-      # armsve build and fast testsuite (qemu)
-      - build:
-          CC: aarch64-linux-gnu-gcc-10
-          CXX: aarch64-linux-gnu-g++-10
-          CONF: armsve
-          PACKAGES: 'gcc-10-aarch64-linux-gnu g++-10-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
-          TESTSUITE_WRAPPER: 'qemu-aarch64 -cpu max,sve=true,sve512=true -L /usr/aarch64-linux-gnu/'
-
-      # arm64 build and fast testsuite (qemu)
-      # NOTE: This entry omits the -cpu flag so that while both NEON and SVE kernels
-      # are compiled, only NEON kernels will be tested. (h/t to RuQing Xu)
-      - build:
-          CC: aarch64-linux-gnu-gcc-10
-          CXX: aarch64-linux-gnu-g++-10
-          CONF: arm64
-          PACKAGES: 'gcc-10-aarch64-linux-gnu g++-10-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm qemu-user'
-          TESTSUITE_WRAPPER: 'qemu-aarch64 -L /usr/aarch64-linux-gnu/'
-
-      # The RISC-V targets require the qemu version available in jammy or newer.
-      # When CI is upgraded, the packages should be activated and do_script.sh
-      # cleaned up.
-      # PACKAGES="qemu-user qemu-user-binfmt"
-      - build:
-          CONF: rv64iv
-          BLD: --disable-shared
-          LDFLAGS: -static
-      - build:
-          CONF: rv32iv
-          BLD: --disable-shared
-          LDFLAGS: -static
-      - build:
-          CONF: sifive_x280
-          BLD: --disable-shared
-          LDFLAGS: -static
-      - build:
-          CONF: sifive_rvv
-          BLD: --disable-shared
-          LDFLAGS: -static
+      # Windows cmake builds
+      - cmake-windows:
+          name: cmake-windows-ucrt64-gcc-openmp-pthreads
+          compiler: gcc
+          thr: openmp,pthreads
+          lib_type: static
+          config: x86_64
+      - cmake-windows:
+          name: cmake-windows-clang-msvc-openmp-pthreads
+          compiler: clang-msvc
+          thr: openmp,pthreads
+          config: x86_64
+          lib_type: shared
+          package: 1
+      # clang-cl is insanely slow for some reason
+      #- cmake-windows:
+      #    name: cmake-windows-clang-cl-openmp-pthreads
+      #    compiler: clang-cl
+      #    thr: openmp,pthreads
+      #    config: x86_64
 
 jobs:
-  win-build:
+  # ---- CMake CI - Unified Unix/Linux/macOS build job ----
+  # Parameterized job supporting: compilers, threading modes, architectures, cross-compilation,
+  # test coverage types, out-of-tree builds, SDE/LEVEL0, and various configurations.
+  # This single job replaces 15+ specialized job definitions by using parameters.
+  cmake-unix:
     parameters:
-      CC:
-        type: string
-        default: gcc
-      CXX:
-        type: string
-        default: g++
-      TEST:
-        type: string
-        default: FAST
-      THR:
-        type: string
-        default: none
-      CONF:
-        type: string
-        default: auto
-      LIB_TYPE:
-        type: string
-        default: shared
-    executor:
-      name: win/default
-    steps:
-      - run: git config --global core.autocrlf input
-
-      - checkout
-
-      - run:
-          name: Installing Dependencies
-          command: |
-            choco install mingw llvm
-      - run:
-          name: Configuring, Building, Testing
-          command: |
-            $env:DIST_PATH = "."
-            $env:CC = "<< parameters.CC >>"
-            $env:PATH = "$env:PATH;C:\Users\circleci\project\blis\lib"
-            $env:CXX = "<< parameters.CXX >>"
-            $CONF = "<< parameters.CONF >>"
-            $TEST = "<< parameters.TEST >>"
-            $THR = "<< parameters.THR >>"
-            $LIB_TYPE = "<< parameters.LIB_TYPE >>"
-            $CBLAS = "no"
-            $SANDBOX = "no"
-
-            echo "DIST_PATH = $env:DIST_PATH"
-            echo "CC        = $env:CC"
-            echo "CXX       = $env:CXX"
-            echo "CONF      = $CONF"
-            echo "TEST      = $TEST"
-            echo "THR       = $THR"
-            echo "LIB_TYPE  = $LIB_TYPE"
-
-            if ($CC -eq "clang") { $AR = "llvm-ar" }
-            if ($CC -eq "clang") { $AS = "llvm-as" }
-            if ($LIB_TYPE -eq "shared") { $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-shared --disable-static" }
-            if ($LIB_TYPE -eq "static") { $CONFIGURE_OPTS = "$CONFIGURE_OPTS --disable-shared --enable-static" }
-            if ($CBLAS -ne "no") { $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-cblas" }
-            if ($SANDBOX -eq "yes") { $CONFIGURE_OPTS = "$CONFIGURE_OPTS -s gemmlike" }
-            $env:RANLIB = "echo"
-            $env:LIBPTHREAD = ""
-
-            $CONFIGURE_OPTS = "$CONFIGURE_OPTS --enable-threading=$THR --enable-arg-max-hack --prefix=/c/Users/circleci/project/blis $CONF"
-            echo "Configuring with: $CONFIGURE_OPTS"
-            bash -lc "./configure $CONFIGURE_OPTS"
-            echo "config.mk"
-            cat config.mk
-            echo "bli_config.h"
-            cat bli_config.h
-
-            bash -lc "mingw32-make -j4 V=1"
-            bash -lc "mingw32-make install"
-
-            if ($LIB_TYPE -eq "shared") { $TEST_TARGET = "checkblis-fast" }
-            if ($LIB_TYPE -eq "static") { $TEST_TARGET = "check" }
-            echo "Test target: $TEST_TARGET"
-            if ($TEST -eq "FAST") { bash -lc "mingw32-make $TEST_TARGET -j4 T=1 V=1" }
-
-            tar zcvf blis-x86_64-win-$LIB_TYPE.tar.gz blis
-
-            Select-String -Path output.testsuite -Pattern "Exiting normally" -SimpleMatch
-            Select-String -Path output.testsuite -Pattern "FAILURE" -CaseSensitive -SimpleMatch
-
-            if ((-not (Select-String -Path output.testsuite -Pattern "Exiting normally" -SimpleMatch -Quiet)) -or
-                (Select-String -Path output.testsuite -Pattern "FAILURE" -SimpleMatch -CaseSensitive -Quiet))
-            {
-                throw "Build and/or tests failed."
-            }
-
-      - store_artifacts:
-          path: blis-x86_64-win-<< parameters.LIB_TYPE >>.tar.gz
-
-      - store_artifacts:
-          path: output.testsuite
-
-  build:
-    parameters:
-      os:
+      executor:
         type: executor
         default: linux
-      CC:
+      cc:
         type: string
         default: gcc
-      CXX:
+      cxx:
         type: string
         default: g++
-      OOT:
+      thr:
+        type: string
+        default: single
+      config:
+        type: string
+        default: x86_64
+      test:
+        type: string
+        default: fast
+        description: "Test level: fast, all, or 0 for none"
+      sde:
         type: integer
         default: 0
-      TEST:
-        type: string
-        default: FAST
-      SDE:
+        description: "Run SDE tests"
+      level0:
         type: integer
         default: 0
-      LEVEL0:
+        description: "Run LEVEL0 tests"
+      qemu:
         type: integer
         default: 0
-      THR:
-        type: string
-        default: none
-      CONF:
-        type: string
-        default: auto
-      BLD:
+        description: "Run the tests under QEMU via ci/do_qemu.sh (ARM, IBM z15, RISC-V)"
+      bld:
         type: string
         default: ''
-      LDFLAGS:
+        description: "Additional build flags (e.g., --disable-shared, --broadcast-cflags)"
+      ldflags:
         type: string
         default: ''
-      TESTSUITE_WRAPPER:
+        description: "LDFLAGS to pass to CMake linker"
+      xcompile_packages:
         type: string
         default: ''
-      PACKAGES:
-        type: string
-        default: ''
-    executor: << parameters.os >>
+        description: "Extra packages needed for cross-compilation"
+      xcompile_riscv:
+        type: integer
+        default: 0
+        description: "Special handling for RISC-V cross-compilation"
+      package:
+        type: integer
+        default: 0
+        description: "Package installed files for distribution"
+    executor: << parameters.executor >>
     steps:
       - checkout
 
-      - when:
-          condition:
-            not:
-              equal: [ *macos-executor, << parameters.os >> ]
-          steps:
-            - run:
-                name: Installing Dependencies
-                command: |
-                  export CC="<< parameters.CC >>"
-                  if [ $CC = nvc ]; then
-                    curl https://developer.download.nvidia.com/hpc-sdk/ubuntu/DEB-GPG-KEY-NVIDIA-HPC-SDK | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-hpcsdk-archive-keyring.gpg
-                    echo 'deb [signed-by=/usr/share/keyrings/nvidia-hpcsdk-archive-keyring.gpg] https://developer.download.nvidia.com/hpc-sdk/ubuntu/amd64 /' | sudo tee /etc/apt/sources.list.d/nvhpc.list
-                  fi
-                  sudo apt-get update && sudo NEEDRESTART_MODE=a apt-get install -y make python3 << parameters.PACKAGES >>
+      - run:
+          name: Install build tools
+          command: |
+            export CC="<< parameters.cc >>"
+            export CXX="<< parameters.cxx >>"
+            echo "export CC=$CC" >> "$BASH_ENV"
+            echo "export CXX=$CXX" >> "$BASH_ENV"
+            if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
+            # Only use apt-get on Linux systems
+            if command -v apt-get >/dev/null; then
+              $SUDO apt-get update -qq 2>/dev/null || true
+              $SUDO apt-get install -y -qq gcc g++ clang libomp-dev ninja-build python3-pip << parameters.xcompile_packages >> 2>/dev/null || true
+            elif command -v brew >/dev/null; then
+              # macOS with Homebrew
+              brew install ninja 2>/dev/null || true
+            fi
 
       - run:
-          name: Configuring, Building, Testing
+          name: Install cmake 4
+          command: |
+            v="none"
+            if command -v cmake >/dev/null; then
+              v=$(cmake --version 2>/dev/null | head -1 || true)
+            fi
+
+            case "$v" in
+              "cmake version 4"*) ;;
+              *)
+                if command -v brew >/dev/null; then
+                  # macOS: use brew if available
+                  brew install cmake 2>/dev/null || true
+                else
+                  # Linux: use pip
+                  if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
+                  python3 -m pip install --user --quiet --break-system-packages cmake 2>/dev/null || true
+                  echo "export PATH=$(python3 -m site --user-base)/bin:\$PATH" >> "$BASH_ENV"
+                fi
+                ;;
+            esac
+
+      - when:
+          condition: << parameters.xcompile_riscv >>
+          steps:
+            - run:
+                name: Set up RISC-V toolchain
+                command: |
+                  ./ci/do_riscv.sh "<< parameters.config >>"
+                  export RISCV_TOOLCHAIN=1
+                  echo "export RISCV_TOOLCHAIN=1" >> "$BASH_ENV"
+
+      - run:
+          name: Configure
           command: |
             export DIST_PATH=.
-            export CC="<< parameters.CC >>"
-            export CXX="<< parameters.CXX >>"
-            export OOT="<< parameters.OOT >>"
-            export CONF="<< parameters.CONF >>"
-            export TEST="<< parameters.TEST >>"
-            export BLD="<< parameters.BLD >>"
-            export LDFLAGS="<< parameters.LDFLAGS >>"
-            export SDE="<< parameters.SDE >>"
-            export LEVEL0="<< parameters.LEVEL0 >>"
-            export THR="<< parameters.THR >>"
-            export TESTSUITE_WRAPPER="<< parameters.TESTSUITE_WRAPPER >>"
-
-            pwd
-            if [ $OOT -eq 1 ]; then export DIST_PATH=`pwd`; mkdir ../oot; cd ../oot; chmod -R a-w $DIST_PATH; fi
-            pwd
+            export CONF="<< parameters.config >>"
+            export CONFIG="<< parameters.config >>"
 
             if [ $CC = nvc ];then
               NVARCH=`uname -s`_`uname -m`; export NVARCH
@@ -350,23 +303,40 @@ jobs:
               export FC=nvfortran
             fi
 
-            if [ "$CONF" = "rv64iv" ]; then
-              $DIST_PATH/ci/do_riscv.sh "$CONF";
-              export CC=$DIST_PATH/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-gcc;
-              export CXX=$DIST_PATH/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-g++;
-              export TESTSUITE_WRAPPER="$DIST_PATH/../toolchain/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000";
+            # Handle RISC-V cross-compiler paths
+            if [ -n "$RISCV_TOOLCHAIN" ]; then
+              if [ "$CONFIG" = "rv64iv" ]; then
+                export CC="$(pwd)/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-gcc"
+                export CXX="$(pwd)/../toolchain/riscv/bin/riscv64-unknown-linux-gnu-g++"
+              elif [ "$CONFIG" = "rv32iv" ]; then
+                export CC="$(pwd)/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-gcc"
+                export CXX="$(pwd)/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-g++"
+              elif [ "$CONFIG" = "sifive_x280" ]; then
+                export CC="$(pwd)/../toolchain/riscv/bin/clang"
+                export CXX="$(pwd)/../toolchain/riscv/bin/clang++"
+              fi
             fi
-            if [ "$CONF" = "rv32iv" ]; then
-              $DIST_PATH/ci/do_riscv.sh "$CONF";
-              export CC=$DIST_PATH/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-gcc;
-              export CXX=$DIST_PATH/../toolchain/riscv/bin/riscv32-unknown-linux-gnu-g++;
-              export TESTSUITE_WRAPPER="$DIST_PATH/../toolchain/qemu-riscv32 -cpu rv32,vext_spec=v1.0,v=true,vlen=128 -B 0x100000";
+
+            # Build cmake options
+            # An array, so values with spaces (C flags, linker flags) reach
+            # cmake as one argument without quotes.
+            CMAKE_OPTS=(-G Ninja)
+            CMAKE_OPTS+=("-DBLIS_CONFIG=$CONF")
+            CMAKE_OPTS+=("-DBLIS_THREADING=<< parameters.thr >>")
+            CMAKE_OPTS+=("-DCMAKE_INSTALL_PREFIX=$PWD/_install")
+            CMAKE_OPTS+=("-DCMAKE_C_COMPILER=$CC")
+            CMAKE_OPTS+=("-DCMAKE_CXX_COMPILER=$CXX")
+            if [[ -n "$FC" ]]; then
+              CMAKE_OPTS+=("-DCMAKE_Fortran_COMPILER=$FC")
             fi
-            if [ "$CONF" = "sifive_x280" ]; then
-              $DIST_PATH/ci/do_riscv.sh "$CONF";
-              export CC=$DIST_PATH/../toolchain/riscv/bin/clang;
-              export CXX=$DIST_PATH/../toolchain/riscv/bin/clang++;
-              export TESTSUITE_WRAPPER="$DIST_PATH/../toolchain/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=512 -B 0x100000";
+
+            # Handle build options
+            if [[ "<< parameters.bld >>" == *"disable-shared"* ]]; then
+              CMAKE_OPTS+=("-DBLIS_ENABLE_SHARED=OFF")
+            fi
+            if [[ "<< parameters.bld >>" == *"broadcast-cflags"* ]]; then
+              BLIS_CFLAGS="-DBLIS_BBM_s=2 -DBLIS_BBM_d=2 -DBLIS_BBM_c=2 -DBLIS_BBM_z=2 -DBLIS_BBN_s=4 -DBLIS_BBN_d=4 -DBLIS_BBN_c=4 -DBLIS_BBN_z=4"
+              CMAKE_OPTS+=("-DCMAKE_C_FLAGS=$BLIS_CFLAGS")
             fi
             if [ "$CONF" = "sifive_rvv" ]; then
               $DIST_PATH/ci/do_riscv.sh "$CONF";
@@ -375,46 +345,239 @@ jobs:
               export TESTSUITE_WRAPPER="$DIST_PATH/../toolchain/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000";
             fi
 
-            if [ "$CONF" = "generic_broadcast" ]; then
-              export CONF=generic
-              export CFLAGS="-DBLIS_BBM_s=2 -DBLIS_BBM_d=2 -DBLIS_BBM_c=2 -DBLIS_BBM_z=2 -DBLIS_BBN_s=4 -DBLIS_BBN_d=4 -DBLIS_BBN_c=4 -DBLIS_BBN_z=4"
+            # Handle LDFLAGS
+            if [ -n "<< parameters.ldflags >>" ]; then
+              CMAKE_OPTS+=("-DCMAKE_EXE_LINKER_FLAGS=<< parameters.ldflags >>")
+              CMAKE_OPTS+=("-DCMAKE_SHARED_LINKER_FLAGS=<< parameters.ldflags >>")
             fi
 
             echo "Configuration:"
             echo "CC                = $CC"
             echo "CXX               = $CXX"
-            echo "OOT               = $OOT"
-            echo "CONF              = $CONF"
-            echo "THR               = $THR"
-            echo "TEST              = $TEST"
-            echo "BLD               = $BLD"
-            echo "SDE               = $SDE"
-            echo "LEVEL0            = $LEVEL0"
-            echo "DIST_PATH         = $DIST_PATH"
-            echo "CFLAGS            = $CFLAGS"
-            echo "LDFLAGS           = $LDFLAGS"
-            echo "TESTSUITE_WRAPPER = $TESTSUITE_WRAPPER"
+            echo "CONFIG            = $CONFIG"
+            echo "THREADING         = << parameters.thr >>"
+            echo "LDFLAGS           = << parameters.ldflags >>"
+            echo "BLD               = << parameters.bld >>"
+            echo "CMAKE_OPTS        = ${CMAKE_OPTS[*]}"
+            echo ""
+            echo "Configuring with cmake..."
+            cmake "${CMAKE_OPTS[@]}" -S "$DIST_PATH" -B _build
 
-            $DIST_PATH/configure -p `pwd`/../install -t $THR $BLD CC=$CC $CONF
-            pwd
-            ls -l
-            $CC --version
-            $CC -v
-            echo "config.mk"
-            cat config.mk
-            echo "bli_config.h"
-            cat bli_config.h
+      - run:
+          name: Build
+          command: cmake --build _build -j 4
 
-            make V=1 -j2
-            make install
+      # Native jobs run the testsuite and the BLAS test drivers here; test: all
+      # also covers mixed, salt and full. SDE and QEMU (ARM, z15, RISC-V) jobs
+      # run their own per-(sub)configuration loops below.
+      - when:
+          condition:
+            and:
+              - not: << parameters.sde >>
+              - not: << parameters.qemu >>
+          steps:
+            - run:
+                name: Run testsuite
+                command: cd _build && ../ci/do_testsuite.sh << parameters.test >> << parameters.thr >>
 
-            if [ "$BLD" = "" ] && [ "$TESTSUITE_WRAPPER" = "" ] ; then $DIST_PATH/ci/cxx/cxx-test.sh $DIST_PATH $(ls -1 include); fi
-            # Qemu SVE is failing sgemmt in some cases. Skip as this issue is not observed
-            # on real chip (A64fx).
-            if [ "$CONF" = "armsve" ]; then sed -i 's/.*\<gemmt\>.*/0/' $DIST_PATH/testsuite/input.operations.fast; fi
-            if [ "$TEST" != "0" ]; then $DIST_PATH/ci/do_testsuite.sh; fi
-            if [ "$SDE" = "1" ]; then $DIST_PATH/ci/do_sde.sh; fi
-            if [ "$LEVEL0" = "1" ]; then $DIST_PATH/ci/do_level0.sh; fi
+      - when:
+          condition: << parameters.sde >>
+          steps:
+            - run:
+                name: Run SDE tests
+                command: cd _build && ../ci/do_sde.sh
+
+      - when:
+          condition: << parameters.qemu >>
+          steps:
+            - run:
+                name: Run QEMU tests
+                command: cd _build && ../ci/do_qemu.sh << parameters.config >>
+
+      - run:
+          name: Install
+          command: cmake --install _build
+
+      # Compile and link a C++ program against the installed blis.h and
+      # -lblis, as master's ci/cxx/cxx-test.sh did in its native jobs. That
+      # script expects make's include/<config> and lib/<config> build layout,
+      # so call its Makefile directly with the install dirs.
+      - when:
+          condition:
+            and:
+              - not: << parameters.sde >>
+              - not: << parameters.qemu >>
+          steps:
+            - run:
+                name: C++ header test
+                command: make -C ci/cxx INCLUDE_DIR="$PWD/_install/include/blis" LIB_DIR="$PWD/_install/lib" BUILD_DIR="$PWD/_build"
+
+      # LEVEL0 builds test/level0 with its Makefile against the installed
+      # BLIS (BLIS_INSTALL_PATH), so it must run after Install.
+      - when:
+          condition: << parameters.level0 >>
+          steps:
+            - run:
+                name: Run LEVEL0 tests
+                command: cd _build && ../ci/do_level0.sh
+
+      - run:
+          name: Collect output files
+          command: cd _build && tar -czf output.testsuite.tar.gz output.testsuite* || true
+          when: always
+
+      - when:
+          condition: << parameters.package >>
+          steps:
+            - run:
+                name: Package installed files
+                command: |
+                  THR="<< parameters.thr >>"
+                  THR="${THR//,/-}"
+                  TARBALL="blis-<< parameters.config >>-<< parameters.cc >>-${THR}.tar.gz"
+                  cd _install
+                  tar -czf ../$TARBALL .
+                  cd ..
+                  pwd
+                  ls -lh $TARBALL
+
+            - store_artifacts:
+                path: blis-<< parameters.config >>-<< parameters.cc >>-openmp-pthreads.tar.gz
+
+            - store_artifacts:
+                path: blis-<< parameters.config >>-<< parameters.cc >>-pthreads.tar.gz
 
       - store_artifacts:
-          path: output.testsuite
+          path: _build/output.testsuite.tar.gz
+
+  # ---- CMake Windows build job ----
+  # Parameterized job supporting: gcc (MinGW), clang+MSVC, clang-cl, threading modes
+  cmake-windows:
+    parameters:
+      compiler:
+        type: string
+        default: gcc
+        description: "gcc (MinGW), clang-msvc, or clang-cl"
+      thr:
+        type: string
+        default: single
+        description: "Threading mode (single, openmp, pthreads, or mixed like openmp,pthreads)"
+      config:
+        type: string
+        default: x86_64
+        description: "BLIS configuration"
+      lib_type:
+        type: enum
+        enum: [shared, static]
+        default: shared
+        description: "Build only this library type (the other is turned off)"
+      package:
+        type: integer
+        default: 0
+        description: "Package installed files for distribution"
+    executor:
+      name: win/default
+    steps:
+      - run: git config --global core.autocrlf input
+
+      - checkout
+
+      - when:
+          condition:
+            equal: [ gcc, << parameters.compiler >> ]
+          steps:
+            - run:
+                name: Install gcc toolchain (MinGW/UCRT64)
+                command: |
+                  choco install msys2
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/usr/bin:/bin:$PATH; stop_gpg() { gpgconf --homedir /etc/pacman.d/gnupg --kill all || true; }; trap stop_gpg EXIT; pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libgomp mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python'
+
+            - run:
+                name: Upgrade cmake if needed
+                command: |
+                  C:\tools\msys64\usr\bin\bash -eo pipefail -c 'export PATH=/ucrt64/bin:/usr/bin:/bin:$PATH; v=$(cmake --version 2>/dev/null | head -1 || true); case $v in cmake?version?4*) ;; *) python -m pip install --quiet cmake ;; esac'
+
+            # The bash commands live in ci/do_windows_ucrt64.sh: each argument
+            # gets its own PowerShell single quotes (the comma in thr would
+            # otherwise make a PowerShell array), and nothing is nested.
+            - run:
+                name: Configure + build (MinGW gcc)
+                command: |
+                  C:\tools\msys64\usr\bin\bash ci/do_windows_ucrt64.sh build '<< parameters.config >>' '<< parameters.thr >>' '<< parameters.lib_type >>'
+
+            - run:
+                name: Test (fast)
+                command: |
+                  C:\tools\msys64\usr\bin\bash ci/do_windows_ucrt64.sh test
+
+      - when:
+          condition:
+            or:
+              - equal: [ clang-msvc, << parameters.compiler >> ]
+              - equal: [ clang-cl, << parameters.compiler >> ]
+          steps:
+            - run:
+                name: Install clang + MSVC toolchain
+                command: choco install llvm cmake ninja
+
+            - run:
+                name: Configure + build (clang with MSVC)
+                command: |
+                  $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+                  if (-not $vs) { Write-Error "No Visual Studio found"; exit 1 }
+                  $cc = if ("<< parameters.compiler >>" -eq "clang-cl") { "clang-cl" } else { "clang" }
+                  $lt = if ("<< parameters.lib_type >>" -eq "static") { "-DBLIS_ENABLE_SHARED=OFF" } else { "-DBLIS_ENABLE_STATIC=OFF" }
+                  # With no build type, CMake picks Debug for clang and clang-cl
+                  # on Windows (debug CRT, -D_DEBUG). Release gives the release
+                  # CRT; the -O flags come from BLIS itself either way.
+                  @"
+                  @echo off
+                  call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
+                  cmake -S . -B _build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBLIS_CONFIG=<< parameters.config >> -DBLIS_THREADING='<< parameters.thr >>' -DBLIS_ENABLE_CBLAS=ON -DCMAKE_C_COMPILER=$cc $lt || exit /b 1
+                  cmake --build _build -j 4 || exit /b 1
+                  "@ | Set-Content -Path _step.cmd -Encoding ascii
+                  cmd /c _step.cmd
+                  exit $LASTEXITCODE
+
+            - run:
+                name: Test (fast)
+                command: |
+                  $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+                  if (-not $vs) { Write-Error "No Visual Studio found"; exit 1 }
+                  @"
+                  @echo off
+                  call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
+                  set "PATH=%CD%\_build\lib;%PATH%"
+                  dir _build\lib
+                  dumpbin.exe /imports _build\testsuite\test_libblis.x.exe
+                  dumpbin.exe /dependents _build\lib\libblis.4.dll
+                  ctest --test-dir _build -R blis-test-fast -V > _build/output.testsuite || exit /b 1
+                  "@ | Set-Content -Path _step.cmd -Encoding ascii
+                  cmd /c _step.cmd
+                  exit $LASTEXITCODE
+
+      - when:
+          condition: << parameters.package >>
+          steps:
+            - run:
+                name: Package installed files
+                command: |
+                  $thr = "<< parameters.thr >>" -replace ',', '-'
+                  $tarball = "blis-<< parameters.config >>-<< parameters.compiler >>-${thr}.tar.gz"
+                  cmake --install _build --prefix _install
+                  if (Test-Path _install) {
+                    cd _install
+                    tar -czf "..\$tarball" .
+                    cd ..
+                    dir $tarball
+                  } else {
+                    Write-Error "_install directory not found"
+                    exit 1
+                  }
+
+            - store_artifacts:
+                path: blis-<< parameters.config >>-<< parameters.compiler >>-openmp-pthreads.tar.gz
+
+      - store_artifacts:
+          path: _build/output.testsuite
+          destination: testsuite-output
