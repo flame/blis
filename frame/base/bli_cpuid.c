@@ -92,11 +92,20 @@ arch_t bli_cpuid_query_id( void )
 	vendor = bli_cpuid_query( &family, &model, &features );
 
 #if 0
-	printf( "vendor   = %s\n", vendor==1 ? "AMD": "INTEL" );
-	printf("family    = %x\n", family );
-	printf( "model    = %x\n", model );
+	printf( "\nBLIS CPUID information\n" );
 
-	printf( "features = %x\n", features );
+	printf( "  vendor   = %s\n", vendor==1 ? "AMD": "INTEL" );
+	printf( "  family   = %x h\n", family );
+	printf( "  model    = %x h\n", model );
+	printf( "  features = %x h\n", features );
+
+	printf( "  Key ISA support\n" );
+
+	printf( "    AVX2/FMA3            = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX2FMA3 ) );
+	printf( "    AVX512 F/DQ/CD/BW/VL = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512 ) );
+	printf( "    AVX512 VNNI          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512VNNI ) );
+	printf( "    AVX512 BF16          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512BF16 ) );
+	printf( "    AVX512 FP16          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512FP16 ) );
 #endif
 
 	if ( vendor == VENDOR_INTEL )
@@ -129,7 +138,6 @@ arch_t bli_cpuid_query_id( void )
 	}
 	else if ( vendor == VENDOR_AMD )
 	{
-
 		// Check for each AMD configuration that is enabled, check for that
 		// microarchitecture. We check from most recent to most dated.
 #ifdef BLIS_CONFIG_ZEN4
@@ -147,6 +155,18 @@ arch_t bli_cpuid_query_id( void )
 #ifdef BLIS_CONFIG_ZEN
 		if ( bli_cpuid_is_zen( family, model, features ) )
 			return BLIS_ARCH_ZEN;
+#endif
+#ifdef BLIS_CONFIG_ZEN4
+		// Fallback test for future AMD processors
+		// Use zen4 if AVX512 support is available.
+		if ( bli_cpuid_has_features( features, FEATURE_SET_AVX512BF16 ) )
+			return BLIS_ARCH_ZEN4;
+#endif
+#ifdef BLIS_CONFIG_ZEN3
+		// Fallback test for future AMD processors
+		// Use zen3 if AVX512 support is not available but AVX2 is.
+		if ( bli_cpuid_has_features( features, FEATURE_SET_AVX2FMA3 ) )
+			return BLIS_ARCH_ZEN3;
 #endif
 #ifdef BLIS_CONFIG_EXCAVATOR
 		if ( bli_cpuid_is_excavator( family, model, features ) )
@@ -632,7 +652,7 @@ bool bli_cpuid_is_cortexa9
 
    Copyright (C) 2017, The University of Texas at Austin
    Copyright (C) 2017, Devin Matthews
-   Copyright (C) 2018 - 2019, Advanced Micro Devices, Inc.
+   Copyright (C) 2018 - 2026, Advanced Micro Devices, Inc. All rights reserved.
 
    Redistribution and use in source and binary forms, with or without
    modification, are permitted provided that the following conditions are
@@ -664,7 +684,7 @@ bool bli_cpuid_is_cortexa9
 
 enum
 {
-                                                    // input register(s)     output register
+	                                            // input register(s)     output register
 	FEATURE_MASK_SSE3               = (1u<< 0), // cpuid[eax=1]          :ecx[0]
 	FEATURE_MASK_SSSE3              = (1u<< 9), // cpuid[eax=1]          :ecx[9]
 	FEATURE_MASK_SSE41              = (1u<<19), // cpuid[eax=1]          :ecx[19]
@@ -690,7 +710,7 @@ enum
 	FEATURE_MASK_AVX512BF16         = (1u<< 5), // cpuid[eax=7,ecx=1]    :eax[5]
 
 	FEATURE_MASK_XGETBV             = (1u<<26)|
-                                          (1u<<27), // cpuid[eax=1]          :ecx[27:26]
+                                      (1u<<27), // cpuid[eax=1]          :ecx[27:26]
 	XGETBV_MASK_XMM                 = 0x02u,    // xcr0[1]
 	XGETBV_MASK_YMM                 = 0x04u,    // xcr0[2]
 	XGETBV_MASK_ZMM                 = 0xe0u,    // xcr0[7:5]
