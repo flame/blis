@@ -61,6 +61,7 @@ bool bli_cpuid_is_sandybridge( uint32_t family, uint32_t model, uint32_t feature
 bool bli_cpuid_is_penryn( uint32_t family, uint32_t model, uint32_t features );
 
 // AMD
+bool bli_cpuid_is_zen4( uint32_t family, uint32_t model, uint32_t features );
 bool bli_cpuid_is_zen3( uint32_t family, uint32_t model, uint32_t features );
 bool bli_cpuid_is_zen2( uint32_t family, uint32_t model, uint32_t features );
 bool bli_cpuid_is_zen( uint32_t family, uint32_t model, uint32_t features );
@@ -168,11 +169,24 @@ enum
 };
 enum
 {
-  FEATURE_SET_AVX2FMA3   = (FEATURE_AVX | FEATURE_FMA3 | FEATURE_AVX2),
-  FEATURE_SET_AVX512     = (FEATURE_SET_AVX2FMA3 | FEATURE_AVX512F | FEATURE_AVX512DQ | FEATURE_AVX512CD | FEATURE_AVX512BW | FEATURE_AVX512VL),
-  FEATURE_SET_AVX512VNNI = (FEATURE_SET_AVX512 | FEATURE_AVX512VNNI),
-  FEATURE_SET_AVX512BF16 = (FEATURE_SET_AVX512VNNI | FEATURE_AVX512BF16),
-  FEATURE_SET_AVX512FP16 = (FEATURE_SET_AVX512BF16 | FEATURE_MOVDIRI | FEATURE_MOVDIR64B | FEATURE_AVX512VP2INTERSECT | FEATURE_AVX512FP16)
+	FEATURE_SET_AVX2FMA3   = FEATURE_AVX |
+	                         FEATURE_FMA3 |
+	                         FEATURE_AVX2,
+	FEATURE_SET_AVX512     = FEATURE_SET_AVX2FMA3 |
+	                         FEATURE_AVX512F |
+	                         FEATURE_AVX512DQ |
+	                         FEATURE_AVX512CD |
+	                         FEATURE_AVX512BW |
+	                         FEATURE_AVX512VL,
+	FEATURE_SET_AVX512VNNI = FEATURE_SET_AVX512 |
+	                         FEATURE_AVX512VNNI,
+	FEATURE_SET_AVX512BF16 = FEATURE_SET_AVX512VNNI |
+	                         FEATURE_AVX512BF16,
+	FEATURE_SET_AVX512FP16 = FEATURE_SET_AVX512BF16 |
+	                         FEATURE_MOVDIRI |
+							 FEATURE_MOVDIR64B |
+							 FEATURE_AVX512VP2INTERSECT |
+							 FEATURE_AVX512FP16
 };
 
 #elif defined(__aarch64__) || defined(__arm__) || defined(_M_ARM) || defined(_ARCH_PPC)

@@ -5,7 +5,7 @@
    libraries.
 
    Copyright (C) 2014, The University of Texas at Austin
-   Copyright (C) 2018 - 2026, Advanced Micro Devices, Inc. All rights reserved.
+   Copyright (C) 2018-2026, Advanced Micro Devices, Inc.
    Copyright (C) 2019, Dave Love, University of Manchester
 
    Redistribution and use in source and binary forms, with or without
@@ -101,11 +101,11 @@ arch_t bli_cpuid_query_id( void )
 
 	printf( "  Key ISA support\n" );
 
-	printf( "    AVX2/FMA3            = %d\n", is_avx2fma3_supported );
-	printf( "    AVX512 F/DQ/CD/BW/VL = %d\n", is_avx512_supported );
-	printf( "    AVX512 VNNI          = %d\n", is_avx512vnni_supported );
-	printf( "    AVX512 BF16          = %d\n", is_avx512bf16_supported );
-	printf( "    AVX512 FP16          = %d\n", is_avx512fp16_supported );
+	printf( "    AVX2/FMA3            = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX2FMA3 ) );
+	printf( "    AVX512 F/DQ/CD/BW/VL = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512 ) );
+	printf( "    AVX512 VNNI          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512VNNI ) );
+	printf( "    AVX512 BF16          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512BF16 ) );
+	printf( "    AVX512 FP16          = %d\n", bli_cpuid_has_features( features, FEATURE_SET_AVX512FP16 ) );
 #endif
 
 	if ( vendor == VENDOR_INTEL )
@@ -140,6 +140,10 @@ arch_t bli_cpuid_query_id( void )
 	{
 		// Check for each AMD configuration that is enabled, check for that
 		// microarchitecture. We check from most recent to most dated.
+#ifdef BLIS_CONFIG_ZEN4
+		if ( bli_cpuid_is_zen4( family, model, features ) )
+			return BLIS_ARCH_ZEN4;
+#endif
 #ifdef BLIS_CONFIG_ZEN3
 		if ( bli_cpuid_is_zen3( family, model, features ) )
 			return BLIS_ARCH_ZEN3;
@@ -151,6 +155,12 @@ arch_t bli_cpuid_query_id( void )
 #ifdef BLIS_CONFIG_ZEN
 		if ( bli_cpuid_is_zen( family, model, features ) )
 			return BLIS_ARCH_ZEN;
+#endif
+#ifdef BLIS_CONFIG_ZEN4
+		// Fallback test for future AMD processors
+		// Use zen4 if AVX512 support is available.
+		if ( bli_cpuid_has_features( features, FEATURE_SET_AVX512BF16 ) )
+			return BLIS_ARCH_ZEN4;
 #endif
 #ifdef BLIS_CONFIG_ZEN3
 		// Fallback test for future AMD processors
@@ -296,6 +306,41 @@ bool bli_cpuid_is_penryn
 }
 
 // -----------------------------------------------------------------------------
+bool bli_cpuid_is_zen4
+     (
+       uint32_t family,
+       uint32_t model,
+       uint32_t features
+     )
+{
+	// Check for expected CPU features.
+	const uint32_t expected = FEATURE_SSE3       |
+	                          FEATURE_SSSE3      |
+	                          FEATURE_SSE41      |
+	                          FEATURE_SSE42      |
+	                          FEATURE_AVX        |
+	                          FEATURE_FMA3       |
+	                          FEATURE_AVX2       |
+	                          FEATURE_AVX512F    |
+	                          FEATURE_AVX512DQ   |
+	                          FEATURE_AVX512CD   |
+	                          FEATURE_AVX512BW   |
+	                          FEATURE_AVX512VL   |
+	                          FEATURE_AVX512VNNI |
+	                          FEATURE_AVX512BF16;
+
+	if ( !bli_cpuid_has_features( features, expected ) ) return FALSE;
+
+	// For zen4 the family id is 0x19
+	if ( family != 0x19 ) return FALSE;
+
+	// All family 0x19 CPUs that support AVX512 instructions are zen4,
+	// thus no need to check model numbers here. Family 0x19 CPUs that
+	// don't support AVX512 are zen3. Their model ranges are tested in
+	// a separate function below.
+
+	return TRUE;
+}
 
 bool bli_cpuid_is_zen3
      (
@@ -499,23 +544,6 @@ bool bli_cpuid_is_bulldozer
 	return TRUE;
 }
 
-// Ensure that actual support determination happens only once from AVX
-// support routines below.
-
-static bli_pthread_once_t once_check_cpuid_query_id = BLIS_PTHREAD_ONCE_INIT;
-
-void bli_cpuid_query_id_wrapper( void )
-{
-	arch_t __attribute__ ((unused)) id_w;
-        id_w = bli_cpuid_query_id();
-}
-void bli_cpuid_query_id_once( void )
-{
-#ifndef BLIS_CONFIGURETIME_CPUID
-	bli_pthread_once( &once_check_cpuid_query_id, bli_cpuid_query_id_wrapper );
-#endif
-}
-
 #elif defined(__aarch64__) || defined(__arm__) || defined(_M_ARM) || defined(_ARCH_PPC)
 
 	// courtesy OpenBSD
@@ -682,7 +710,7 @@ enum
 	FEATURE_MASK_AVX512BF16         = (1u<< 5), // cpuid[eax=7,ecx=1]    :eax[5]
 
 	FEATURE_MASK_XGETBV             = (1u<<26)|
-                                          (1u<<27), // cpuid[eax=1]          :ecx[27:26]
+                                      (1u<<27), // cpuid[eax=1]          :ecx[27:26]
 	XGETBV_MASK_XMM                 = 0x02u,    // xcr0[1]
 	XGETBV_MASK_YMM                 = 0x04u,    // xcr0[2]
 	XGETBV_MASK_ZMM                 = 0xe0u,    // xcr0[7:5]
@@ -882,8 +910,8 @@ uint32_t bli_cpuid_query
 			// only if the xcr[7:5] bits are set. If they are not set, then
 			// clear all feature bits related to AVX-512.
 			if ( !bli_cpuid_has_features( eax, XGETBV_MASK_XMM |
-				                           XGETBV_MASK_YMM |
-				                           XGETBV_MASK_ZMM ) )
+				                               XGETBV_MASK_YMM |
+				                               XGETBV_MASK_ZMM ) )
 			{
 				*features &= ~( FEATURE_AVX512F  |
 				                FEATURE_AVX512DQ |
@@ -898,7 +926,7 @@ uint32_t bli_cpuid_query
 			// only if the xcr[2] bit is set. If it is not set, then
 			// clear all feature bits related to AVX.
 			if ( !bli_cpuid_has_features( eax, XGETBV_MASK_XMM |
-				                           XGETBV_MASK_YMM ) )
+				                               XGETBV_MASK_YMM ) )
 			{
 				*features &= ~( FEATURE_AVX  |
 				                FEATURE_AVX2 |
