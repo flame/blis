@@ -1,0 +1,417 @@
+/*
+
+   BLIS
+   An object-based framework for developing high-performance BLAS-like
+   libraries.
+
+   Copyright (C) 2026, Marco Barbone and the Flatiron Institute
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions are
+   met:
+    - Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    - Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    - Neither the name(s) of the copyright holder(s) nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+   "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+   LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+   A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+   HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+   LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+   DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+   THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+*/
+
+// ISA-generic gemm and gemmtrsm microkernels. xsimd supplies the vector
+// type of the compile target, POET the register count and the unrolled loops.
+
+#ifndef BLIS_L3_XSIMD_HPP
+#define BLIS_L3_XSIMD_HPP
+
+#include "blis.h"
+
+#include <array>
+#include <tuple>
+
+#include <poet/poet.hpp>
+#include <xsimd/xsimd.hpp>
+
+namespace bli_xsimd
+{
+// Internal linkage: each configuration compiles its own copy with its own
+// ISA flags, and the linker must not merge the copies of a family build.
+namespace
+{
+
+// Register block: MR rows of C by NV vectors of C, and the k-loop unroll.
+struct shape
+{
+	int mr;
+	int nv;
+	int ku;
+};
+
+// xsimd::fma is one instruction on these targets. On the others it is a
+// multiply and an add, and the product needs one more register.
+constexpr bool fused_fma = XSIMD_WITH_FMA3_SSE || XSIMD_WITH_FMA4 || XSIMD_WITH_AVX512F || XSIMD_WITH_NEON
+                        || XSIMD_WITH_SVE || XSIMD_WITH_VSX || XSIMD_WITH_VXE || XSIMD_WITH_RVV;
+
+template <typename T, typename Arch = xsimd::default_arch>
+constexpr int lanes = int( xsimd::batch<T, Arch>::size );
+
+// The register file and the ISA traits the block choice depends on.
+struct target
+{
+	int  vregs;
+	int  lanes;
+	bool fused;   // fma is one instruction
+	bool bcast;   // an x86 broadcast feeds the fmas of one row
+	bool shuffle; // a broadcast takes an FP port (SSE: load and shuffle)
+	bool lane;    // fma by element (NEON)
+};
+
+// A k step loads A as MR / L vectors and multiplies by one lane of them
+// when the ISA has fma by element and MR is a multiple of the lanes.
+constexpr bool by_lane( const target& t, int mr ) { return t.lane && mr % t.lanes == 0; }
+
+constexpr target make_target( poet::register_info r, int lanes, bool fused )
+{
+	using poet::instruction_set;
+	const bool sse = r.isa == instruction_set::sse2 || r.isa == instruction_set::sse4_2;
+	const bool x86 = sse || r.isa == instruction_set::avx || r.isa == instruction_set::avx2
+	              || r.isa == instruction_set::avx_512;
+	return target{ int( r.vector_registers ), lanes, fused, x86, sse, r.isa == instruction_set::arm_neon };
+}
+
+// Registers of A in a k step. x86, first step: the broadcast in use and one
+// scratch, the next broadcast or the product of an unfused fma. x86, each
+// further unrolled step: all MR broadcasts (gcc and clang hoist them). Fma
+// by element: MR / L vectors. Else MR values (gcc for aarch64 loads each A
+// value into its own register).
+constexpr int a_regs( const target& t, int mr, bool first )
+{
+	return t.bcast ? ( first ? 2 : mr ) : by_lane( t, mr ) ? mr / t.lanes : mr;
+}
+
+// Vector registers that KU unrolled k steps hold: the accumulators, then
+// NV vectors of B and the A registers of each step, and off x86 the
+// product of an unfused fma. Compilers hoist the loads of all KU steps.
+constexpr int live_regs( const target& t, int mr, int nv, int ku )
+{
+	return mr * nv + nv + a_regs( t, mr, true ) + ( ku - 1 ) * ( nv + a_regs( t, mr, false ) )
+	     + ( t.fused || t.bcast ? 0 : 1 );
+}
+
+// FP port ops and load instructions of one k step.
+constexpr int fp_ops( const target& t, int mr, int nv ) { return mr * nv * ( t.fused ? 1 : 2 ) + ( t.shuffle ? mr : 0 ); }
+constexpr int loads( const target& t, int mr, int nv ) { return nv + a_regs( t, mr, false ); }
+
+// Order of blocks, per fma: fewest FP port ops, then fewest elements of A
+// and B read (Low et al., ACM TOMS 43(2), 2016, sec. 4.2.3), then fewest
+// load instructions; then fewest registers and smaller MR. Equal ratios
+// give equal quotients: division rounds correctly.
+constexpr auto cost( const target& t, int mr, int nv )
+{
+	const double fma = mr * nv, nr = nv * t.lanes;
+	return std::make_tuple( fp_ops( t, mr, nv ) / fma, ( mr + nr ) / ( mr * nr ), loads( t, mr, nv ) / fma,
+	                        live_regs( t, mr, nv, 1 ), mr );
+}
+
+// The best block whose k step fits the register file and has no more
+// loads than fmas, then the largest unroll whose steps still fit. MR is
+// even: trmm aborts when MR and NR are both odd, and 1m halves NR.
+constexpr shape pick_shape( const target& t )
+{
+	shape best{ 2, 1, 1 };
+	for ( int nv = 1; nv <= t.vregs; ++nv )
+		for ( int mr = 2; live_regs( t, mr, nv, 1 ) <= t.vregs; mr += 2 )
+			if ( loads( t, mr, nv ) <= mr * nv && cost( t, mr, nv ) < cost( t, best.mr, best.nv ) )
+				best = shape{ mr, nv, 1 };
+	while ( best.ku < 4 && live_regs( t, best.mr, best.nv, 2 * best.ku ) <= t.vregs )
+		best.ku *= 2;
+	return best;
+}
+
+constexpr bool is( shape s, int mr, int nv, int ku ) { return s.mr == mr && s.nv == nv && s.ku == ku; }
+constexpr target target_of( poet::instruction_set isa, int lanes, bool fused )
+{
+	return make_target( poet::registers_for( isa ), lanes, fused );
+}
+// The picks, against the native kernels (vectors along N here, along M
+// in the assembly ones).
+using poet::instruction_set;
+static_assert( is( pick_shape( target_of( instruction_set::sse2, 2, false ) ), 2, 4, 1 ), "SSE2 d" );
+static_assert( is( pick_shape( target_of( instruction_set::sse2, 4, false ) ), 2, 4, 1 ), "SSE2 f" );
+static_assert( is( pick_shape( target_of( instruction_set::avx2, 4, true ) ), 6, 2, 1 ), "AVX2 d: haswell 6x8" );
+static_assert( is( pick_shape( target_of( instruction_set::avx2, 8, true ) ), 6, 2, 1 ), "AVX2 f: haswell 6x16" );
+static_assert( is( pick_shape( target_of( instruction_set::avx_512, 8, true ) ), 14, 2, 1 ), "AVX-512 d: skx 16x14" );
+static_assert( is( pick_shape( target_of( instruction_set::avx_512, 16, true ) ), 14, 2, 1 ), "AVX-512 f" );
+static_assert( is( pick_shape( target_of( instruction_set::arm_neon, 2, true ) ), 6, 4, 1 ), "NEON d: armv8a 8x6" );
+static_assert( is( pick_shape( target_of( instruction_set::arm_neon, 4, true ) ), 8, 3, 1 ), "NEON f: armv8a 12x8" );
+
+// The build's target, and its block for type T.
+constexpr poet::register_info native_regs = poet::available_registers();
+template <typename T>
+constexpr target native_target = make_target( native_regs, lanes<T>, fused_fma );
+template <typename T>
+constexpr shape native_shape = pick_shape( native_target<T> );
+
+// Hint only: compilers without the builtin get no prefetch.
+inline void prefetch_for_write( [[maybe_unused]] const void* p )
+{
+#if defined(__GNUC__) || defined(__clang__)
+	__builtin_prefetch( p, 1, 3 );
+#endif
+}
+
+// Inlines every call in the kernel, the lambdas too: gcc 13 for aarch64
+// otherwise calls them out of line and keeps acc in memory (half speed on
+// Neoverse N2).
+#if defined(__GNUC__) || defined(__clang__)
+#define BLI_XSIMD_FLATTEN __attribute__((flatten))
+#else
+#define BLI_XSIMD_FLATTEN
+#endif
+
+// f( i, j ) on each element of the m x n tile of C, in storage order: a
+// column-stored C (trsm) written row by row costs a cache line per store.
+template <typename F>
+XSIMD_INLINE void each_ij( dim_t m, dim_t n, inc_t rs_c, inc_t cs_c, F f )
+{
+	if ( rs_c < cs_c )
+		for ( dim_t j = 0; j < n; ++j )
+			for ( dim_t i = 0; i < m; ++i ) f( i, j );
+	else
+		for ( dim_t i = 0; i < m; ++i )
+			for ( dim_t j = 0; j < n; ++j ) f( i, j );
+}
+
+// acc = A * B over k steps, one MR x NR tile in registers, NR = NV * lanes.
+// A is packed as MR-element columns, B as NR-element rows (BBM = BBN = 1).
+// Forced inline: gemm and gemmtrsm both call it, and an out-of-line copy
+// returns acc through memory.
+template <typename T, typename Arch, int MR, int NV, int KU>
+XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T* a, const T* b )
+{
+	using V = xsimd::batch<T, Arch>;
+	constexpr int L  = int( V::size );
+	constexpr int NR = NV * L;
+
+	std::array<V, MR * NV> acc{};
+
+	// One rank-1 update: C_r += a(:,p) * b(p,:).
+	const auto step = [&]( const T* ap, const T* bp )
+	{
+		std::array<V, NV> bv;
+		poet::static_for<0, NV>( [&]( auto j ) { bv[ j ] = V::load_unaligned( bp + j * L ); } );
+
+		// NEON: A as MR / L vectors, and a by-element fma per row.
+		std::array<V, ( MR + L - 1 ) / L> av;
+		constexpr bool lane = native_target<T>.lane && MR % L == 0;
+		if constexpr ( lane )
+			poet::static_for<0, MR / L>( [&]( auto v ) { av[ v ] = V::load_unaligned( ap + v * L ); } );
+		poet::static_for<0, MR>( [&]( auto i )
+		{
+			const V ai = lane ? V( av[ i / L ].get( i % L ) ) : V( ap[ i ] );
+			poet::static_for<0, NV>( [&]( auto j )
+			{
+				acc[ i * NV + j ] = xsimd::fma( ai, bv[ j ], acc[ i * NV + j ] );
+			} );
+		} );
+	};
+
+	// Not poet::dynamic_for: its out-of-line tail takes the body by
+	// reference, so acc escapes and clang keeps it in memory.
+	for ( dim_t q = k / KU; q != 0; --q )
+	{
+		poet::static_for<0, KU>( [&]( auto u ) { step( a + u * MR, b + u * NR ); } );
+		a += KU * MR;
+		b += KU * NR;
+	}
+	for ( dim_t q = k % KU; q != 0; --q )
+	{
+		step( a, b );
+		a += MR;
+		b += NR;
+	}
+	return acc;
+}
+
+// C := beta * C + alpha * A * B for one MR x NR tile.
+// The kernel prefers row-stored C (cs_c == 1). Every other case, edge
+// tiles included, goes through a contiguous temporary tile.
+template <typename T, typename Arch, int MR, int NV, int KU>
+BLI_XSIMD_FLATTEN void gemm
+     (
+             dim_t      m,
+             dim_t      n,
+             dim_t      k,
+       const void*      alpha0,
+       const void*      a0,
+       const void*      b0,
+       const void*      beta0,
+             void*      c0, inc_t rs_c, inc_t cs_c,
+       const auxinfo_t*,
+       const cntx_t*
+     )
+{
+	using V = xsimd::batch<T, Arch>;
+	constexpr int L  = int( V::size );
+	constexpr int NR = NV * L;
+
+	T* c = static_cast<T*>( c0 );
+
+	// The C update follows the k loop. For large problems C comes from L3 or
+	// memory: start every line of the m x n tile on its way now.
+	if ( cs_c == 1 )
+	{
+		constexpr int line  = int( poet::constructive_interference_size() / sizeof( T ) );
+		constexpr int lines = ( NR + line - 1 ) / line + 1; // +1: rows need not start a line
+		poet::static_for<0, MR>( [&]( auto i )
+		{
+			if ( i < m )
+				poet::static_for<0, lines>( [&]( auto l )
+				{
+					prefetch_for_write( c + i * rs_c + ( l * line < n ? l * line : n - 1 ) );
+				} );
+		} );
+	}
+
+	const std::array<V, MR * NV> acc
+		= kloop<T, Arch, MR, NV, KU>( k, static_cast<const T*>( a0 ), static_cast<const T*>( b0 ) );
+
+	const V alpha( *static_cast<const T*>( alpha0 ) );
+	const T beta_s = *static_cast<const T*>( beta0 );
+	const V beta( beta_s );
+
+	if ( m == MR && n == NR && cs_c == 1 )
+	{
+		// beta == 0 must not read C: it may hold NaN or Inf.
+		if ( beta_s == T( 0 ) )
+			poet::static_for<0, MR>( [&]( auto i )
+			{
+				poet::static_for<0, NV>( [&]( auto j )
+				{
+					( alpha * acc[ i * NV + j ] ).store_unaligned( c + i * rs_c + j * L );
+				} );
+			} );
+		else
+			poet::static_for<0, MR>( [&]( auto i )
+			{
+				poet::static_for<0, NV>( [&]( auto j )
+				{
+					T* cij = c + i * rs_c + j * L;
+					xsimd::fma( beta, V::load_unaligned( cij ), alpha * acc[ i * NV + j ] ).store_unaligned( cij );
+				} );
+			} );
+		return;
+	}
+
+	alignas( Arch::alignment() ) T ct[ MR * NR ] = {};
+	poet::static_for<0, MR>( [&]( auto i )
+	{
+		poet::static_for<0, NV>( [&]( auto j )
+		{
+			( alpha * acc[ i * NV + j ] ).store_aligned( ct + i * NR + j * L );
+		} );
+	} );
+
+	each_ij( m, n, rs_c, cs_c, [&]( dim_t i, dim_t j )
+	{
+		T& cij = c[ i * rs_c + j * cs_c ];
+		cij = beta_s == T( 0 ) ? ct[ i * NR + j ] : beta_s * cij + ct[ i * NR + j ];
+	} );
+}
+
+// b11 := inv(a11) * ( alpha * b11 - a1x * bx1 ) and C := b11 on the m x n
+// tile. a11 is the lower (Lower) or upper triangle, packed as MR-element
+// columns. With preinversion, packm stores the inverse of its diagonal.
+// The solve runs on the registers of the gemm update. Like the reference
+// kernel, it writes all of b11: packm fills the edge padding with zeros.
+template <typename T, typename Arch, int MR, int NV, int KU, bool Lower>
+BLI_XSIMD_FLATTEN void gemmtrsm
+     (
+             dim_t      m,
+             dim_t      n,
+             dim_t      k,
+       const void*      alpha0,
+       const void*      a1x0,
+       const void*      a110,
+       const void*      bx10,
+             void*      b110,
+             void*      c0, inc_t rs_c, inc_t cs_c,
+       const auxinfo_t*,
+       const cntx_t*
+     )
+{
+	using V = xsimd::batch<T, Arch>;
+	constexpr int L  = int( V::size );
+	constexpr int NR = NV * L;
+
+	const T* a11 = static_cast<const T*>( a110 );
+	T*       b11 = static_cast<T*>( b110 );
+	T*       c   = static_cast<T*>( c0 );
+
+	std::array<V, MR * NV> x = kloop<T, Arch, MR, NV, KU>( k, static_cast<const T*>( a1x0 ), static_cast<const T*>( bx10 ) );
+
+	const V alpha( *static_cast<const T*>( alpha0 ) );
+	poet::static_for<0, MR>( [&]( auto i )
+	{
+		poet::static_for<0, NV>( [&]( auto j )
+		{
+			x[ i * NV + j ] = xsimd::fms( alpha, V::load_unaligned( b11 + i * NR + j * L ), x[ i * NV + j ] );
+		} );
+	} );
+
+	// Row i needs the solved rows before it (lower) or after it (upper).
+	poet::static_for<0, MR>( [&]( auto s )
+	{
+		constexpr int i = Lower ? decltype( s )::value : MR - 1 - decltype( s )::value;
+		poet::static_for<0, MR>( [&]( auto l )
+		{
+			if constexpr ( Lower ? decltype( l )::value < i : decltype( l )::value > i )
+			{
+				const V ail( a11[ i + l * MR ] );
+				poet::static_for<0, NV>( [&]( auto j )
+				{
+					x[ i * NV + j ] = xsimd::fnma( ail, x[ l * NV + j ], x[ i * NV + j ] );
+				} );
+			}
+		} );
+		const V aii( a11[ i + i * MR ] );
+		poet::static_for<0, NV>( [&]( auto j )
+		{
+#ifdef BLIS_ENABLE_TRSM_PREINVERSION
+			x[ i * NV + j ] *= aii;
+#else
+			x[ i * NV + j ] /= aii;
+#endif
+			x[ i * NV + j ].store_unaligned( b11 + i * NR + j * L );
+		} );
+	} );
+
+	if ( m == MR && n == NR && cs_c == 1 )
+	{
+		poet::static_for<0, MR>( [&]( auto i )
+		{
+			poet::static_for<0, NV>( [&]( auto j ) { x[ i * NV + j ].store_unaligned( c + i * rs_c + j * L ); } );
+		} );
+		return;
+	}
+	each_ij( m, n, rs_c, cs_c, [&]( dim_t i, dim_t j ) { c[ i * rs_c + j * cs_c ] = b11[ i * NR + j ]; } );
+}
+
+} // namespace
+} // namespace bli_xsimd
+
+#endif

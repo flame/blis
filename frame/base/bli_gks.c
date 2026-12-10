@@ -7,6 +7,7 @@
    Copyright (C) 2014, The University of Texas at Austin
    Copyright (C) 2018-2020, Advanced Micro Devices, Inc.
    Copyright (C) 2024, Southern Methodist University
+   Copyright (C) 2026, Marco Barbone and the Flatiron Institute
 
    Redistribution and use in source and binary forms, with or without
    modification, are permitted provided that the following conditions are
@@ -47,6 +48,12 @@ typedef void (*cntx_init_ft)( cntx_t* cntx );
 // functions for reference kernels.
 static cntx_init_ft cntx_ref_init[ BLIS_NUM_ARCHS ];
 
+#ifdef BLIS_ENABLE_XSIMD_KERNELS
+#undef  GENTCONF
+#define GENTCONF( CONFIG, config ) void PASTEMAC(cntx_init_,config,_xsimd)( cntx_t* cntx, bool force );
+INSERT_GENTCONF
+#endif
+
 // Cached copies of the pointers to the native context for the
 // active subconfiguration. When BLIS_ENABLE_GKS_CACHING is enabled, these
 // pointers will be set once and then reused to fulfill subsequent context
@@ -76,6 +83,16 @@ int bli_gks_init( void )
 	                       PASTEMAC(cntx_init_,config,_ref) );
 
 	INSERT_GENTCONF
+
+#ifdef BLIS_ENABLE_XSIMD_KERNELS
+	// Replace the reference gemm microkernels with the generic C++ kernels.
+	#undef GENTCONF
+	#define GENTCONF( CONFIG, config ) \
+	\
+	PASTEMAC(cntx_init_,config,_xsimd)( gks[ PASTECH(BLIS_ARCH_,CONFIG) ], false );
+
+	INSERT_GENTCONF
+#endif
 
 #ifdef BLIS_ENABLE_GKS_CACHING
 	// Deep-query and cache the native and induced method contexts so they are
