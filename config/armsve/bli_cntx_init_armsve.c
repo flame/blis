@@ -52,7 +52,7 @@ void bli_cntx_init_armsve( cntx_t* cntx )
 	{
 		// Initialize level-3 blocksize objects with sane defaults.
 		//                                          s     d     c     z
-		bli_blksz_init_easy( &blkszs[ BLIS_MR ],    6,    6,    3,    3 );
+		bli_blksz_init_easy( &blkszs[ BLIS_MR ],    8,    8,    4,    4 );
 		bli_blksz_init_easy( &blkszs[ BLIS_NR ],   16,    8,    8,    4 );
 		bli_blksz_init_easy( &blkszs[ BLIS_MC ],  256,  128,  128,   64 );
 		bli_blksz_init_easy( &blkszs[ BLIS_KC ],  256,  256,  256,  256 );
