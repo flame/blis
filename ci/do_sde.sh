@@ -34,7 +34,7 @@ mv $SDE_DIRPATH/$SDE_TARBALL .
 
 tar xvf $SDE_TARBALL
 
-for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen generic; do
+for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen zen2 zen3 zen4 generic; do
     # The leading space is for stress testing
     export BLIS_ARCH_TYPE=" -1"
 
@@ -66,6 +66,9 @@ for ARCH in penryn sandybridge haswell skx piledriver steamroller excavator zen 
     elif [ "$ARCH" = "generic" ]; then
         TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/haswell.def --"
         export BLIS_ARCH_TYPE="generic"
+    elif [ "$ARCH" = "zen4" ]; then
+        TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/skx.def --"
+        export BLIS_ARCH_TYPE="zen4"
     else
         TESTSUITE_WRAPPER="$SDE -cpuid_in $DIST_PATH/ci/cpuid/$ARCH.def --"
     fi
