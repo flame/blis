@@ -604,8 +604,8 @@ void bli_cscalv_zen4_int
     // Performs conjugation of alpha based on conjalpha.
     PASTEMAC(c,copycjs)( conjalpha, *alpha, alpha_conj );
 
-    const float alphaR = alpha_conj.real;
-    const float alphaI = alpha_conj.imag;
+    const float alphaR = bli_creal( alpha_conj );
+    const float alphaI = bli_cimag( alpha_conj );
 
     if ( incx == 1 )
     {
@@ -785,8 +785,8 @@ void bli_cscalv_zen4_int
     }
     else    // if ( incx != 1 )
     {
-        const float alphaR = alpha_conj.real;
-        const float alphaI = alpha_conj.imag;
+        const float alphaR = bli_creal( alpha_conj );
+        const float alphaI = bli_cimag( alpha_conj );
 
         float x0R, x0I;
         for (; i < n0; ++i)
@@ -879,8 +879,8 @@ void bli_zscalv_zen4_int
     // Performs conjugation of alpha based on conjalpha
     PASTEMAC(z, copycjs)(conjalpha, *alpha, alpha_conj)
 
-    const double alphaR = alpha_conj.real;
-    const double alphaI = alpha_conj.imag;
+    const double alphaR = bli_zreal( alpha_conj );
+    const double alphaI = bli_zimag( alpha_conj );
 
     if (incx == 1)
     {
