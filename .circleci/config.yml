@@ -133,6 +133,16 @@ workflows:
           ldflags: -static
           xcompile_riscv: 1
           qemu: 1
+      - cmake-unix:
+          name: cmake-linux-riscv-sifive-rvv
+          executor: linux
+          cc: riscv-sifive
+          config: sifive_rvv
+          test: fast
+          bld: --disable-shared
+          ldflags: -static
+          xcompile_riscv: 1
+          qemu: 1
 
       # macOS, Apple clang
       - cmake-unix:
@@ -304,6 +314,9 @@ jobs:
               elif [ "$CONFIG" = "sifive_x280" ]; then
                 export CC="$(pwd)/../toolchain/riscv/bin/clang"
                 export CXX="$(pwd)/../toolchain/riscv/bin/clang++"
+              elif [ "$CONFIG" = "sifive_rvv" ]; then
+                export CC="$(pwd)/../toolchain/riscv/bin/clang"
+                export CXX="$(pwd)/../toolchain/riscv/bin/clang++"
               fi
             fi
 
@@ -327,6 +340,12 @@ jobs:
             if [[ "<< parameters.bld >>" == *"broadcast-cflags"* ]]; then
               BLIS_CFLAGS="-DBLIS_BBM_s=2 -DBLIS_BBM_d=2 -DBLIS_BBM_c=2 -DBLIS_BBM_z=2 -DBLIS_BBN_s=4 -DBLIS_BBN_d=4 -DBLIS_BBN_c=4 -DBLIS_BBN_z=4"
               CMAKE_OPTS+=("-DCMAKE_C_FLAGS=$BLIS_CFLAGS")
+            fi
+            if [ "$CONF" = "sifive_rvv" ]; then
+              $DIST_PATH/ci/do_riscv.sh "$CONF";
+              export CC=$DIST_PATH/../toolchain/riscv/bin/clang;
+              export CXX=$DIST_PATH/../toolchain/riscv/bin/clang++;
+              export TESTSUITE_WRAPPER="$DIST_PATH/../toolchain/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000";
             fi
 
             # Handle LDFLAGS
