@@ -211,21 +211,13 @@ int bli_pthread_equal
 
 // -- pthread_create(), pthread_join() --
 
-typedef struct bli_thread_param
-{
-	void* (*start_routine)( void* );
-	void*   param;
-	void**  retval;
-
-} bli_thread_param;
-
 static DWORD bli_thread_func
      (
-       void* param_
+       void* thread_
      )
 {
-	bli_thread_param* param = param_;
-	*param->retval = param->start_routine( param->param );
+	bli_pthread_t* thread = thread_;
+	thread->retval = thread->start_routine( thread->arg );
 	return 0;
 }
 
@@ -238,8 +230,10 @@ int bli_pthread_create
      )
 {
 	if ( attr ) return EINVAL;
-	bli_thread_param param = { start_routine, arg, &thread->retval };
-	thread->handle = CreateThread( NULL, 0, bli_thread_func, &param, 0, NULL );
+	thread->start_routine = start_routine;
+	thread->arg = arg;
+	thread->retval = NULL;
+	thread->handle = CreateThread( NULL, 0, bli_thread_func, thread, 0, NULL );
 	if ( !thread->handle ) return EAGAIN;
 	return 0;
 }
