@@ -5,6 +5,7 @@
    libraries.
 
    Copyright (C) 2023, The University of Texas at Austin
+   Copyright (C) 2026, Hugo Meiland
 
    Redistribution and use in source and binary forms, with or without
    modification, are permitted provided that the following conditions are
@@ -30,9 +31,13 @@
    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+
 */
 
 GEMM_UKR_PROT( float,    s, gemm_rviv_4vx4 )
 GEMM_UKR_PROT( double,   d, gemm_rviv_4vx4 )
 GEMM_UKR_PROT( scomplex, c, gemm_rviv_4vx4 )
 GEMM_UKR_PROT( dcomplex, z, gemm_rviv_4vx4 )
+GEMM_UKR_PROT( float,    s, gemm_rviv_2vx8 )
+GEMM_UKR_PROT( double,   d, gemm_rviv_2vx8 )
+GEMM_UKR_PROT( double,   d, gemm_rviv_8x8 )
