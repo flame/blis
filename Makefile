@@ -54,9 +54,10 @@
         testblas blastest-f2c blastest-bin blastest-run \
         testsuite testsuite-bin \
         testsuite-run testsuite-run-fast testsuite-run-md testsuite-run-salt \
+        testsuite-run-mt \
         testblis testblis-fast testblis-md testblis-salt \
         check checkblas \
-        checkblis checkblis-fast checkblis-md checkblis-salt \
+        checkblis checkblis-fast checkblis-md checkblis-salt checkblis-mt \
         install-headers install-helper-headers install-libs install-lib-symlinks \
         showconfig \
         clean cleanmk cleanh cleanlib distclean \
@@ -433,6 +434,10 @@ TESTSUITE_MIXD_OPS_PATH := $(DIST_PATH)/$(TESTSUITE_DIR)/$(TESTSUITE_MIXD_OPS)
 TESTSUITE_SALT_GEN_PATH := $(DIST_PATH)/$(TESTSUITE_DIR)/$(TESTSUITE_SALT_GEN)
 TESTSUITE_SALT_OPS_PATH := $(DIST_PATH)/$(TESTSUITE_DIR)/$(TESTSUITE_SALT_OPS)
 
+# Thread ways for the multithreaded run of the fast tests: JC > 1 cuts C
+# into several jc blocks. Ignored by single-threaded builds.
+TESTSUITE_MT_ENV        := BLIS_JC_NT=2
+
 # The locations of the test suite source directory and the local object
 # directory.
 TESTSUITE_SRC_PATH      := $(DIST_PATH)/$(TESTSUITE_DIR)/src
@@ -511,7 +516,7 @@ libs: libblis
 
 test: checkblis checkblas
 
-check: checkblis-fast checkblas
+check: checkblis-fast checkblis-mt checkblas
 
 install: libs install-libs install-lib-symlinks install-headers install-share
 
@@ -977,27 +982,28 @@ else
 endif
 
 # Template rule for running the testsuite with given input files.
+# Optional: $(4) = environment prefix (e.g. env VAR=x), $(5) = output file.
 define make-run-testsuite-rule
 $(1): testsuite-bin
 ifeq ($(ENABLE_TEST_OUTPUT),yes)
 ifeq ($(ENABLE_VERBOSE),yes)
-	$(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
-	                    | tee $(TESTSUITE_OUT_FILE)
+	$(4) $(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
+	                    | tee $(or $(strip $(5)),$(TESTSUITE_OUT_FILE))
 
 else
-	@echo "Running $(TESTSUITE_BIN) with output echoed and redirected to '$(TESTSUITE_OUT_FILE)'"
-	@$(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
-	                     | tee $(TESTSUITE_OUT_FILE)
+	@echo "Running $(TESTSUITE_BIN) with output echoed and redirected to '$(or $(strip $(5)),$(TESTSUITE_OUT_FILE))'"
+	@$(4) $(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
+	                     | tee $(or $(strip $(5)),$(TESTSUITE_OUT_FILE))
 endif
 else
 ifeq ($(ENABLE_VERBOSE),yes)
-	$(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
-	                    > $(TESTSUITE_OUT_FILE)
+	$(4) $(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
+	                    > $(or $(strip $(5)),$(TESTSUITE_OUT_FILE))
 
 else
-	@echo "Running $(TESTSUITE_BIN) with output redirected to '$(TESTSUITE_OUT_FILE)'"
-	@$(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
-	                     > $(TESTSUITE_OUT_FILE)
+	@echo "Running $(TESTSUITE_BIN) with output redirected to '$(or $(strip $(5)),$(TESTSUITE_OUT_FILE))'"
+	@$(4) $(TESTSUITE_WRAPPER) ./$(TESTSUITE_BIN) -g $(2) -o $(3) \
+	                     > $(or $(strip $(5)),$(TESTSUITE_OUT_FILE))
 endif
 endif
 endef
@@ -1016,6 +1022,10 @@ $(eval $(call make-run-testsuite-rule, testsuite-run-md, $(TESTSUITE_MIXD_GEN_PA
 # A rule to run the testsuite using the input.*.salt files, which
 # simulates application-level threading across operation tests.
 $(eval $(call make-run-testsuite-rule, testsuite-run-salt, $(TESTSUITE_SALT_GEN_PATH), $(TESTSUITE_SALT_OPS_PATH)))
+
+# A rule to run the input.*.fast tests again with forced jc thread ways,
+# to cover the multithreaded partitioning (thread ranges, jc blocks).
+$(eval $(call make-run-testsuite-rule, testsuite-run-mt, $(TESTSUITE_FAST_GEN_PATH), $(TESTSUITE_FAST_OPS_PATH), env $(TESTSUITE_MT_ENV), $(TESTSUITE_MT_OUT_FILE)))
 
 # Check the results of the BLIS testsuite.
 checkblis: testsuite-run
@@ -1047,6 +1057,14 @@ ifeq ($(ENABLE_VERBOSE),yes)
 	- $(TESTSUITE_CHECK_PATH) $(TESTSUITE_OUT_FILE)
 else
 	@- $(TESTSUITE_CHECK_PATH) $(TESTSUITE_OUT_FILE)
+endif
+
+# Check the results of the BLIS testsuite (fast, multithreaded).
+checkblis-mt: testsuite-run-mt
+ifeq ($(ENABLE_VERBOSE),yes)
+	- $(TESTSUITE_CHECK_PATH) $(TESTSUITE_MT_OUT_FILE)
+else
+	@- $(TESTSUITE_CHECK_PATH) $(TESTSUITE_MT_OUT_FILE)
 endif
 
 
@@ -1409,6 +1427,7 @@ ifeq ($(ENABLE_VERBOSE),yes)
 	- $(RM_F) $(MK_TESTSUITE_OBJS)
 	- $(RM_F) $(TESTSUITE_BIN)
 	- $(RM_F) $(TESTSUITE_OUT_FILE)
+	- $(RM_F) $(TESTSUITE_MT_OUT_FILE)
 else
 	@echo "Removing object files from $(BASE_OBJ_TESTSUITE_PATH)"
 	@- $(RM_F) $(MK_TESTSUITE_OBJS)
@@ -1416,6 +1435,7 @@ else
 	@- $(RM_F) $(TESTSUITE_BIN)
 	@echo "Removing $(TESTSUITE_OUT_FILE)"
 	@- $(RM_F) $(TESTSUITE_OUT_FILE)
+	@- $(RM_F) $(TESTSUITE_MT_OUT_FILE)
 endif # ENABLE_VERBOSE
 endif # IS_CONFIGURED
 
