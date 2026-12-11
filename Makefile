@@ -129,9 +129,9 @@ LIBBLIS_SO_INST           := $(INSTALL_LIBDIR)/$(LIBBLIS_SO)
 LIBBLIS_SO_MAJ_INST       := $(INSTALL_LIBDIR)/$(LIBBLIS_SONAME)
 
 ifeq ($(IS_WIN),yes)
-# The 'install' target does not create symlinks for Windows builds, so we don't
-# bother defining LIBBLIS_SO_MMB_INST.
-LIBBLIS_SO_MMB_INST       :=
+# Put the "normal" dynamic lib here for Windows because it is not a symlink.
+# Also install the .lib file for Windows, which is needed for linking.
+LIBBLIS_SO_MMB_INST       := $(INSTALL_LIBDIR)/$(LIBBLIS).$(LIBBLIS_SO_MAJ_EXT) $(INSTALL_LIBDIR)/$(LIBBLIS).$(SHLIB_EXT)
 else
 LIBBLIS_SO_MMB_INST       := $(INSTALL_LIBDIR)/$(LIBBLIS).$(LIBBLIS_SO_MMB_EXT)
 endif
