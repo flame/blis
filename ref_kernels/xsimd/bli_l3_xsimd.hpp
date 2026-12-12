@@ -107,9 +107,15 @@ constexpr int a_regs( const target& t, int mr, bool first )
 
 // Vector registers that KU unrolled k steps hold: the accumulators, then
 // NV vectors of B and the A registers of each step, and off x86 the
-// product of an unfused fma. Compilers hoist the loads of all KU steps.
+// product of an unfused fma. Compilers hoist the loads of all KU steps,
+// except on AVX-512 at KU = 2: kloop makes the B loads of the second step
+// wait for the first, and two steps hold the registers of one. Not when
+// NV > MR: gcc 14 then loads all MR broadcasts of a step at once (4x6v
+// spills). Not with 16 registers: gcc 12 to 15 spill 6x2v at KU = 2 in
+// the library build for AVX2.
 constexpr int live_regs( const target& t, int mr, int nv, int ku )
 {
+	if ( ku == 2 && t.bcast && t.fused && t.vregs == 32 && nv <= mr ) ku = 1;
 	return mr * nv + nv + a_regs( t, mr, true ) + ( ku - 1 ) * ( nv + a_regs( t, mr, false ) )
 	     + ( t.fused || t.bcast ? 0 : 1 );
 }
@@ -156,8 +162,8 @@ static_assert( is( pick_shape( target_of( instruction_set::sse2, 2, false ) ), 2
 static_assert( is( pick_shape( target_of( instruction_set::sse2, 4, false ) ), 2, 4, 1 ), "SSE2 f" );
 static_assert( is( pick_shape( target_of( instruction_set::avx2, 4, true ) ), 6, 2, 1 ), "AVX2 d: haswell 6x8" );
 static_assert( is( pick_shape( target_of( instruction_set::avx2, 8, true ) ), 6, 2, 1 ), "AVX2 f: haswell 6x16" );
-static_assert( is( pick_shape( target_of( instruction_set::avx_512, 8, true ) ), 14, 2, 1 ), "AVX-512 d: skx 16x14" );
-static_assert( is( pick_shape( target_of( instruction_set::avx_512, 16, true ) ), 14, 2, 1 ), "AVX-512 f" );
+static_assert( is( pick_shape( target_of( instruction_set::avx_512, 8, true ) ), 14, 2, 2 ), "AVX-512 d: skx 16x14" );
+static_assert( is( pick_shape( target_of( instruction_set::avx_512, 16, true ) ), 14, 2, 2 ), "AVX-512 f" );
 static_assert( is( pick_shape( target_of( instruction_set::arm_neon, 2, true ) ), 6, 4, 1 ), "NEON d: armv8a 8x6" );
 static_assert( is( pick_shape( target_of( instruction_set::arm_neon, 4, true ) ), 8, 3, 1 ), "NEON f: armv8a 12x8" );
 
@@ -312,7 +318,16 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 	// reference, so acc escapes and clang keeps it in memory.
 	for ( dim_t q = k / KU; q != 0; --q )
 	{
-		poet::static_for<0, KU>( [&]( auto u ) { step( a + u * MR, b + u * NR ); } );
+		poet::static_for<0, KU>( [&]( auto u )
+		{
+			const T* bp = b + u * NR;
+			// The B address of step u depends on the last fma of step u - 1:
+			// clang otherwise loads B early and spills (see live_regs).
+#if ( defined( __x86_64__ ) || defined( __i386__ ) ) && ( defined( __GNUC__ ) || defined( __clang__ ) )
+			if constexpr ( u > 0 ) asm( "" : "+r"( bp ) : "v"( acc[ MR * NV - 1 ].data ) );
+#endif
+			step( a + u * MR, bp );
+		} );
 		a += KU * MR;
 		b += KU * NR;
 	}
