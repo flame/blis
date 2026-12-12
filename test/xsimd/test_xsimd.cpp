@@ -659,6 +659,12 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 	cntx_t ref;
 	init_cntx( &ref, kind::ref );
 	const num_t dt = dt_of<T>();
+	// A transposed gemm prefers columns and leaves gemmtrsm to the reference.
+	constexpr bool tr = bli_xsimd::native_transposed<T>;
+	const bool     cols = !bli_cntx_get_ukr_prefs_dt( dt, BLIS_GEMM_UKR_ROW_PREF, mine );
+	say( tname<T>(), " gemm of the xsimd context prefers ", cols ? "columns" : "rows", ", expected ",
+	     tr ? "columns" : "rows", ": ", cols == tr ? "pass" : "FAIL" );
+	bad += cols != tr;
 	for ( const bool lower : { true, false } )
 	{
 		const ukr_t id    = lower ? BLIS_GEMMTRSM_L_UKR : BLIS_GEMMTRSM_U_UKR;
@@ -667,10 +673,10 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 		const long  f     = check_gemmtrsm<T>( gt, ref_gt, lower, mine );
 		const long  pc    = check_gemmtrsm<T>( lower ? &gemmtrsm_drops_last_k<T, true> : &gemmtrsm_drops_last_k<T, false>,
 		                                       ref_gt, lower, mine );
-		say( tname<T>(), " gemmtrsm_", lower ? "l" : "u", " of the xsimd context is ", gt != ref_gt ? "xsimd" : "REFERENCE",
-		     ", vs reference: ", f ? "FAIL" : "pass", " (", f, " mismatches); positive control, dropped update: ",
-		     pc ? "caught" : "MISSED" );
-		bad += gt == ref_gt;
+		say( tname<T>(), " gemmtrsm_", lower ? "l" : "u", " of the xsimd context is ", gt != ref_gt ? "xsimd" : "reference",
+		     ", expected ", tr ? "reference" : "xsimd", ", vs reference: ", f ? "FAIL" : "pass", " (", f,
+		     " mismatches); positive control, dropped update: ", pc ? "caught" : "MISSED" );
+		bad += ( gt == ref_gt ) != tr;
 		bad += f != 0;
 		bad += pc == 0;
 	}

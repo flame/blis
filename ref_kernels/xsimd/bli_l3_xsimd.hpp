@@ -174,6 +174,14 @@ constexpr target native_target = make_target( native_regs, lanes<T>, fused_fma )
 template <typename T>
 constexpr shape native_shape = pick_shape( native_target<T> );
 
+// x86 loads the A of a k step as MR broadcasts from memory and B as NV
+// vectors. With 32 registers the kernel runs on C^T = B^T A^T instead, as
+// the skx assembly kernel: A, streamed from L2, comes as vectors, and B,
+// held in L1, as broadcasts (Ice Lake SP, gemm n = 2048, gcc 14 and
+// clang 21: 1.01 to 1.08 of native, against 0.93 to 1.01).
+template <typename T>
+constexpr bool native_transposed = native_target<T>.bcast && native_target<T>.vregs == 32;
+
 // Hint only: compilers without the builtin get no prefetch.
 inline void prefetch_for_write( [[maybe_unused]] const void* p )
 {
@@ -189,9 +197,11 @@ inline void prefetch_for_write( [[maybe_unused]] const void* p )
 #if defined(__GNUC__) || defined(__clang__)
 #define BLI_XSIMD_FLATTEN __attribute__((flatten))
 #define BLI_XSIMD_ALWAYS_INLINE __attribute__((always_inline))
+#define BLI_XSIMD_NOINLINE __attribute__((noinline))
 #else
 #define BLI_XSIMD_FLATTEN
 #define BLI_XSIMD_ALWAYS_INLINE
+#define BLI_XSIMD_NOINLINE
 #endif
 
 // P := kappa * A for one micropanel with broadcast factor 1: P(i, k) at
@@ -340,6 +350,42 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 	return acc;
 }
 
+// C := beta * C + ct for a full tile of column-stored C, ct an MR x NR
+// row-stored tile: L x L transposes give the columns of C. Out of line, so
+// that its registers do not crowd the k loop (gcc 12 then spills).
+template <typename T, typename Arch, int MR, int NV>
+BLI_XSIMD_NOINLINE void store_cols( const T* ct, T beta_s, T* c, inc_t cs_c )
+{
+	using V = xsimd::batch<T, Arch>;
+	constexpr int L  = int( V::size );
+	constexpr int NR = NV * L;
+	constexpr xsimd::unaligned_mode u{};
+	const V beta( beta_s );
+	poet::static_for<0, ( MR + L - 1 ) / L>( [&]( auto r ) BLI_XSIMD_ALWAYS_INLINE
+	{
+		constexpr int i0 = r * L, h = MR - i0 < L ? MR - i0 : L;
+		const auto    mask = xsimd::batch_bool<T, Arch>::from_mask( ( uint64_t( 1 ) << h ) - 1 );
+		poet::static_for<0, NV>( [&]( auto v ) BLI_XSIMD_ALWAYS_INLINE
+		{
+			std::array<V, L> t;
+			poet::static_for<0, L>( [&]( auto i )
+			{
+				if constexpr ( i < h ) t[ i ] = V::load_aligned( ct + ( i0 + i ) * NR + v * L );
+				else t[ i ] = V( T( 0 ) );
+			} );
+			xsimd::transpose( t.data(), t.data() + L );
+			poet::static_for<0, L>( [&]( auto j )
+			{
+				T* cj = c + ( v * L + j ) * cs_c + i0;
+				if constexpr ( h == L )
+					( beta_s == T( 0 ) ? t[ j ] : xsimd::fma( beta, V::load_unaligned( cj ), t[ j ] ) ).store_unaligned( cj );
+				else
+					( beta_s == T( 0 ) ? t[ j ] : xsimd::fma( beta, V::load( cj, mask, u ), t[ j ] ) ).store( cj, mask, u );
+			} );
+		} );
+	} );
+}
+
 // C := beta * C + alpha * A * B for one MR x NR tile.
 // The kernel prefers row-stored C (cs_c == 1). Every other case, edge
 // tiles included, goes through a contiguous temporary tile.
@@ -419,11 +465,34 @@ BLI_XSIMD_FLATTEN void gemm
 		} );
 	} );
 
+	// Column-stored C, full tile: the reference gemmtrsm calls gemm_t so.
+	if ( m == MR && n == NR && rs_c == 1 ) return store_cols<T, Arch, MR, NV>( ct, beta_s, c, cs_c );
+
 	each_ij( m, n, rs_c, cs_c, [&]( dim_t i, dim_t j )
 	{
 		T& cij = c[ i * rs_c + j * cs_c ];
 		cij = beta_s == T( 0 ) ? ct[ i * NR + j ] : beta_s * cij + ct[ i * NR + j ];
 	} );
+}
+
+// gemm on C^T = B^T A^T: a column-preferential kernel with MR = NV * lanes
+// rows of A as vectors and NR = MR columns of B as broadcasts.
+template <typename T, typename Arch, int MR, int NV, int KU>
+BLI_XSIMD_FLATTEN void gemm_t
+     (
+             dim_t      m,
+             dim_t      n,
+             dim_t      k,
+       const void*      alpha,
+       const void*      a,
+       const void*      b,
+       const void*      beta,
+             void*      c, inc_t rs_c, inc_t cs_c,
+       const auxinfo_t* data,
+       const cntx_t*    cntx
+     )
+{
+	gemm<T, Arch, MR, NV, KU>( n, m, k, alpha, b, a, beta, c, cs_c, rs_c, data, cntx );
 }
 
 // b11 := inv(a11) * ( alpha * b11 - a1x * bx1 ) and C := b11 on the m x n
