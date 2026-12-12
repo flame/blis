@@ -40,7 +40,9 @@
 
 #include "blis.h"
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <tuple>
 
 #include <poet/poet.hpp>
@@ -182,6 +184,79 @@ inline void prefetch_for_write( [[maybe_unused]] const void* p )
 #else
 #define BLI_XSIMD_FLATTEN
 #endif
+
+// P := kappa * A for one micropanel with broadcast factor 1: P(i, k) at
+// p[i + k * ldp] for i < cdim_max, k < n_max, from A(i, k) at
+// a[i * inca + k * lda]; zero where i >= cdim or k >= n. Contiguous columns
+// (inca 1): vectors along i, the last one masked. Contiguous rows (lda 1):
+// L x L blocks through a register transpose. Ref packs every other case.
+template <typename T, typename Arch, packm_cxk_ker_ft Ref>
+BLI_XSIMD_FLATTEN void packm
+     (
+             conj_t  conja,
+             pack_t  schema,
+             dim_t   cdim,
+             dim_t   cdim_max,
+             dim_t   cdim_bcast,
+             dim_t   n,
+             dim_t   n_max,
+       const void*   kappa0,
+       const void*   a0, inc_t inca, inc_t lda,
+             void*   p0,             inc_t ldp,
+       const void*   params,
+       const cntx_t* cntx
+     )
+{
+	if ( cdim_bcast != 1 || ( inca != 1 && lda != 1 ) )
+		return Ref( conja, schema, cdim, cdim_max, cdim_bcast, n, n_max, kappa0, a0, inca, lda, p0, ldp, params, cntx );
+
+	using V = xsimd::batch<T, Arch>;
+	using M = xsimd::batch_bool<T, Arch>;
+	constexpr int L = int( V::size );
+	constexpr xsimd::unaligned_mode u{};
+	const T* a = static_cast<const T*>( a0 );
+	T* __restrict p = static_cast<T*>( p0 );
+	const V kappa( *static_cast<const T*>( kappa0 ) );
+
+	// The first c lanes, 0 < c < L.
+	const auto first = []( dim_t c ) { return M::from_mask( ( uint64_t( 1 ) << c ) - 1 ); };
+	// Rows i0 .. min( i0 + L, cdim_max ) of column k of P.
+	const auto put = [&]( dim_t k, dim_t i0, const V& x )
+	{
+		if ( cdim_max - i0 >= L ) x.store_unaligned( p + k * ldp + i0 );
+		else x.store( p + k * ldp + i0, first( cdim_max - i0 ), u );
+	};
+
+	if ( inca == 1 )
+		for ( dim_t k = 0; k < n; ++k )
+			for ( dim_t i0 = 0; i0 < cdim_max; i0 += L )
+			{
+				const T* x = a + k * lda + i0;
+				put( k, i0, cdim - i0 >= L ? kappa * V::load_unaligned( x )
+				          : i0 < cdim  ? kappa * V::load( x, first( cdim - i0 ), u ) : V( T( 0 ) ) );
+			}
+	else
+		for ( dim_t k0 = 0; k0 < n; k0 += L )
+		{
+			const dim_t kn = std::min( dim_t( L ), n - k0 );
+			for ( dim_t i0 = 0; i0 < cdim_max; i0 += L )
+			{
+				// r[ j ]: row i0 + j, columns k0 .. k0 + kn; after the transpose
+				// r[ t ]: column k0 + t, rows i0 .. i0 + L.
+				std::array<V, L> r;
+				poet::static_for<0, L>( [&]( auto j )
+				{
+					const T* x = a + ( i0 + j ) * inca + k0;
+					r[ j ] = i0 + j >= cdim ? V( T( 0 ) )
+					       : kn == L      ? kappa * V::load_unaligned( x ) : kappa * V::load( x, first( kn ), u );
+				} );
+				xsimd::transpose( r.data(), r.data() + L );
+				poet::static_for<0, L>( [&]( auto t ) { if ( t < kn ) put( k0 + t, i0, r[ t ] ); } );
+			}
+		}
+	for ( dim_t k = n; k < n_max; ++k )
+		for ( dim_t i0 = 0; i0 < cdim_max; i0 += L ) put( k, i0, V( T( 0 ) ) );
+}
 
 // f( i, j ) on each element of the m x n tile of C, in storage order: a
 // column-stored C (trsm) written row by row costs a cache line per store.

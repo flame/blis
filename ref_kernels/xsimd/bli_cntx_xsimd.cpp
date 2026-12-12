@@ -61,6 +61,8 @@ extern "C"
 {
 BLI_XSIMD_L1V( REFPROT )
 BLI_XSIMD_L1F( REFPROTF )
+PACKM_KER_PROT2( float, float, s, s, REFNAME( packm ) )
+PACKM_KER_PROT2( double, double, d, d, REFNAME( packm ) )
 }
 
 namespace bli_xsimd
@@ -188,18 +190,30 @@ caches query_caches()
 caches query_caches() { return {}; }
 #endif
 
-// Sets the xsimd gemm and gemmtrsm kernels for type T and their blocksizes,
-// and the reference packm and trsm kernels: they read MR and NR from the
+// Sets the xsimd gemm, gemmtrsm and packm kernels for type T and their
+// blocksizes, and the reference trsm kernels: they read MR and NR from the
 // context, native ones may assume the native register block. A cache level
 // without geometry keeps the value of the configuration, rounded to the new
 // register block.
 template <typename T>
 void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 {
-	for ( ukr_t u : { BLIS_PACKM_KER, BLIS_TRSM_L_UKR, BLIS_TRSM_U_UKR } )
+	for ( ukr_t u : { BLIS_TRSM_L_UKR, BLIS_TRSM_U_UKR } )
 		bli_cntx_set_ukr_dt( bli_cntx_get_ukr_dt( dt, u, ref ), dt, u, cntx );
 	using A = xsimd::default_arch;
 	constexpr int MR = native_shape<T>.mr, NV = native_shape<T>.nv, KU = native_shape<T>.ku;
+	// The reference packm has vector paths for the panel widths MR and NR of
+	// the reference context, and beats the xsimd one there (zen3, float, gemm
+	// n = 512: 0.986 vs 0.915 of native). It stays when both widths hit them,
+	// and without AVX-512: SSE2 emulates the masked loads and stores (clang,
+	// generic, float, n = 512: 0.82 vs 1.22).
+	constexpr packm_cxk_ker_ft ref_packm
+		= std::is_same_v<T, float> ? &PASTEMAC( s, s, REFNAME( packm ) ) : &PASTEMAC( d, d, REFNAME( packm ) );
+	const auto ref_fast = [&]( dim_t w )
+	{ return w == bli_cntx_get_blksz_def_dt( dt, BLIS_MR, ref ) || w == bli_cntx_get_blksz_def_dt( dt, BLIS_NR, ref ); };
+	const bool             xs = XSIMD_WITH_AVX512F && !( ref_fast( MR ) && ref_fast( NV * lanes<T> ) );
+	const packm_cxk_ker_ft pk = xs ? &packm<T, A, ref_packm> : ref_packm;
+	bli_cntx_set_ukr_dt( reinterpret_cast<void_fp>( pk ), dt, BLIS_PACKM_KER, cntx );
 	bli_cntx_set_ukr_dt( reinterpret_cast<void_fp>( &gemm<T, A, MR, NV, KU> ), dt, BLIS_GEMM_UKR, cntx );
 	bli_cntx_set_ukr_dt( reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, KU, true> ), dt, BLIS_GEMMTRSM_L_UKR, cntx );
 	bli_cntx_set_ukr_dt( reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, KU, false> ), dt, BLIS_GEMMTRSM_U_UKR, cntx );

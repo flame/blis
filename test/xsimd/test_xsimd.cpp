@@ -273,6 +273,68 @@ long check_gemmtrsm( gemmtrsm_ukr_ft f, gemmtrsm_ukr_ft g, bool lower, const cnt
 	return fails;
 }
 
+// Positive control: the context's packm kernel with one element changed.
+packm_cxk_ker_ft control_packm = nullptr;
+
+// The xsimd packm kernel with the reference kernel of the context as its
+// fallback: the test checks it whichever kernel the context holds.
+packm_cxk_ker_ft fallback_packm = nullptr;
+
+void forward_packm( conj_t c, pack_t s, dim_t cd, dim_t cdm, dim_t cdb, dim_t n, dim_t nm, const void* k,
+                    const void* a, inc_t inca, inc_t lda, void* p, inc_t ldp, const void* pr, const cntx_t* x )
+{
+	fallback_packm( c, s, cd, cdm, cdb, n, nm, k, a, inca, lda, p, ldp, pr, x );
+}
+
+template <typename T>
+void packm_changes_one( conj_t c, pack_t s, dim_t cd, dim_t cdm, dim_t cdb, dim_t n, dim_t nm, const void* k,
+                        const void* a, inc_t inca, inc_t lda, void* p, inc_t ldp, const void* pr, const cntx_t* x )
+{
+	control_packm( c, s, cd, cdm, cdb, n, nm, k, a, inca, lda, p, ldp, pr, x );
+	if ( cd > 0 && n > 0 ) static_cast<T*>( p )[ ( n - 1 ) * ldp + cd - 1 ] += T( 1 );
+}
+
+// f against the reference packm kernel g, bit for bit, over panel widths up
+// to MR + NR + 1, n across the vector boundaries, zero columns (n_max > n),
+// padded panels (ldp > cdim_max) and contiguous columns, contiguous rows and
+// a general stride. Cells outside the panel hold a sentinel that must survive.
+template <typename T>
+long check_packm( packm_cxk_ker_ft f, packm_cxk_ker_ft g, const cntx_t* cntx )
+{
+	const num_t dt = dt_of<T>();
+	const dim_t mnr = bli_cntx_get_blksz_def_dt( dt, BLIS_MR, cntx ) + bli_cntx_get_blksz_def_dt( dt, BLIS_NR, cntx );
+	constexpr dim_t L = bli_xsimd::lanes<T>;
+	std::mt19937 gen( 13 );
+	std::uniform_real_distribution<T> dist( -1, 1 );
+	const T kappas[] = { T( 1 ), T( -0.5 ) };
+	const dim_t ns[] = { 0, 1, L - 1, L, L + 1, 2 * L + 3 };
+	long fails = 0;
+	for ( dim_t cdim = 1; cdim <= mnr + 1; ++cdim )
+	for ( dim_t pad : { 0, 3 } )
+	for ( dim_t n : ns )
+	for ( dim_t nx : { 0, 2 } )
+	for ( int lay = 0; lay < 3; ++lay )
+	for ( T kappa : kappas )
+	{
+		const dim_t cdim_max = cdim + pad, n_max = n + nx, ldp = cdim_max + pad;
+		// columns contiguous, rows contiguous, general stride
+		const inc_t inca = lay == 0 ? 1 : lay == 1 ? n + 5 : 3;
+		const inc_t lda  = lay == 0 ? cdim + 2 : lay == 1 ? 1 : 3 * cdim + 1;
+		std::vector<T> a( size_t( ( cdim - 1 ) * inca + std::max<dim_t>( n - 1, 0 ) * lda + 1 ) );
+		for ( T& x : a ) x = dist( gen );
+		std::vector<T> p1( size_t( std::max<dim_t>( n_max, 1 ) * ldp + 7 ), T( 1234.5 ) ), p2 = p1;
+		f( BLIS_NO_CONJUGATE, BLIS_PACKED_PANELS, cdim, cdim_max, 1, n, n_max, &kappa, a.data(), inca, lda, p1.data(), ldp,
+		   nullptr, cntx );
+		g( BLIS_NO_CONJUGATE, BLIS_PACKED_PANELS, cdim, cdim_max, 1, n, n_max, &kappa, a.data(), inca, lda, p2.data(), ldp,
+		   nullptr, cntx );
+		for ( size_t x = 0; x < p1.size(); ++x )
+			if ( !( p1[ x ] == p2[ x ] ) && fails++ < 3 )
+				say( "  ", tname<T>(), " packm cdim=", cdim, " cdim_max=", cdim_max, " n=", n, " n_max=", n_max, " inca=", inca,
+				     " lda=", lda, ": p[", x, "]=", p1[ x ], " want ", p2[ x ] );
+	}
+	return fails;
+}
+
 } // namespace
 
 #undef  GENTCONF
@@ -609,6 +671,29 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 		     ", vs reference: ", f ? "FAIL" : "pass", " (", f, " mismatches); positive control, dropped update: ",
 		     pc ? "caught" : "MISSED" );
 		bad += gt == ref_gt;
+		bad += f != 0;
+		bad += pc == 0;
+	}
+	{
+		// The context keeps the reference packm without AVX-512, and when both
+		// widths of its block are MR or NR of the reference context (the
+		// reference vector paths).
+		const auto pk     = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, mine ) );
+		const auto ref_pk = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, &ref ) );
+		const auto fast   = [&]( dim_t w )
+		{ return w == bli_cntx_get_blksz_def_dt( dt, BLIS_MR, &ref ) || w == bli_cntx_get_blksz_def_dt( dt, BLIS_NR, &ref ); };
+		const bool want_ref = !XSIMD_WITH_AVX512F
+		                   || ( fast( bli_cntx_get_blksz_def_dt( dt, BLIS_MR, mine ) )
+		                        && fast( bli_cntx_get_blksz_def_dt( dt, BLIS_NR, mine ) ) );
+		fallback_packm      = ref_pk;
+		const packm_cxk_ker_ft xs = &bli_xsimd::packm<T, xsimd::default_arch, &forward_packm>;
+		control_packm       = xs;
+		const long f        = check_packm<T>( xs, ref_pk, mine ) + check_packm<T>( pk, ref_pk, mine );
+		const long pc       = check_packm<T>( &packm_changes_one<T>, ref_pk, mine );
+		say( tname<T>(), " packm of the xsimd context is ", pk != ref_pk ? "xsimd" : "reference", ", expected ",
+		     want_ref ? "reference" : "xsimd", "; xsimd packm vs reference: ", f ? "FAIL" : "pass", " (", f,
+		     " mismatches); positive control, changed element: ", pc ? "caught" : "MISSED" );
+		bad += ( pk == ref_pk ) != want_ref;
 		bad += f != 0;
 		bad += pc == 0;
 	}
