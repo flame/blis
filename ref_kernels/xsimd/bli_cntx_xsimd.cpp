@@ -102,12 +102,25 @@ constexpr long block_outer( long kc, long other, long elem, cache lx, long step 
 	return x < step ? step : x / step * step;
 }
 
+// The transposed AVX-512 kernel streams A_r and B_r from L2 (d: 240 B per
+// 14 cycles, against 64 B per cycle), so L1 does not bound KC. The fixed cost
+// of the C update in each call does: KC grows until A_c (mc x kc), B_r and
+// the next B_r fill 4/5 of L2. Ice Lake SP gemm drops 1.6 to 12% from 0.85 of
+// L2 up; on it and on Genoa this KC is 0 to 0.5% below the best KC x MC cell.
+constexpr long kc_l2( long mc, long nr, long elem, cache l2 )
+{
+	return 4 * l2.size / 5 / ( ( mc + 2 * nr ) * elem );
+}
+
 // Reference values: config/haswell (KC = 256 for d 6x8 on a 32 KiB 8-way
 // L1) and the AMD Kaveri example of Low et al. 2016 sec. 5.3.2 (mc = 1788
 // for 4x6, kc = 128 on a 2 MiB 16-way L2).
 static_assert( kc_l1( 6, 8, 8, cache{ 32768, 8, 64 }, 7 ) == 256, "haswell kc" );
 static_assert( kc_l1( 6, 8, 8, cache{ 32768, 8, 64 }, 8 ) == 292, "haswell kc max" );
 static_assert( block_outer( 128, 6, 8, cache{ 2097152, 16, 64 }, std::lcm( 4L, 6L ) ) == 1788, "kaveri mc" );
+// Ice Lake SP (1.25 MiB L2), d 16x14 at MC 112; Genoa (1 MiB L2), f 32x14 at MC 224.
+static_assert( kc_l2( 112, 14, 8, cache{ 1310720, 20, 64 } ) == 936, "ice lake d kc" );
+static_assert( kc_l2( 224, 14, 4, cache{ 1048576, 8, 64 } ) == 832, "genoa f kc" );
 
 struct caches
 {
@@ -239,9 +252,12 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 	const cache& l1 = c.level[ 0 ];
 	const cache& l2 = c.level[ 1 ];
 	const cache& l3 = c.level[ 2 ];
-	const long kc     = l1.size ? kc_l1( mr, nr, elem, l1, std::max( l1.ways - 1, 1L ) ) : config( BLIS_KC, 1 );
-	const long kc_max = l1.size ? kc_l1( mr, nr, elem, l1, l1.ways ) : kc;
-	const long mc     = l2.size ? block_outer( kc, nr, elem, l2, step ) : config( BLIS_MC, step );
+	// Streamed panels: MC at its least, KC as large as L2 holds, no larger max.
+	const bool stream = TR && l2.size;
+	const long kc     = stream ? kc_l2( step, nr, elem, l2 )
+	                  : l1.size ? kc_l1( mr, nr, elem, l1, std::max( l1.ways - 1, 1L ) ) : config( BLIS_KC, 1 );
+	const long kc_max = stream || !l1.size ? kc : kc_l1( mr, nr, elem, l1, l1.ways );
+	const long mc     = stream ? step : l2.size ? block_outer( kc, nr, elem, l2, step ) : config( BLIS_MC, step );
 	const long nc     = l3.size ? block_outer( kc, mc, elem, l3, step ) : config( BLIS_NC, step );
 
 	// Changes the entry of type T only.

@@ -411,7 +411,7 @@ long check_gemm( const cntx_t* mine, const cntx_t* native )
 	const num_t dt = dt_of<T>();
 	std::mt19937 gen( 7 );
 	const dim_t sizes[][ 3 ] = { { 1, 1, 1 }, { 5, 13, 3 }, { 37, 41, 300 }, { 100, 3, 77 },
-	                             { 301, 257, 513 }, { 517, 1031, 129 } };
+	                             { 301, 257, 513 }, { 517, 1031, 129 }, { 37, 29, 2063 } };
 	const trans_t ts[] = { BLIS_NO_TRANSPOSE, BLIS_TRANSPOSE };
 	const double tol = 64 * std::numeric_limits<T>::epsilon() * std::sqrt( 1031.0 );
 	long fails = 0;
@@ -740,7 +740,8 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 	bad += !pick;
 
 	// With sysfs cache data the KC max uses all L1 ways, so it exceeds KC;
-	// without it the configuration's values stay, with max = def.
+	// without it the configuration's values stay, with max = def. The
+	// transposed kernel takes KC from L2 with max = def and MC = one step.
 	const dim_t mr     = bli_cntx_get_blksz_def_dt( dt, BLIS_MR, mine );
 	const dim_t nr     = bli_cntx_get_blksz_def_dt( dt, BLIS_NR, mine );
 	const dim_t mc     = bli_cntx_get_blksz_def_dt( dt, BLIS_MC, mine );
@@ -749,7 +750,8 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 	const dim_t nc     = bli_cntx_get_blksz_def_dt( dt, BLIS_NC, mine );
 	const bool  sysfs  = std::ifstream( "/sys/devices/system/cpu/cpu0/cache/index0/size" ).good();
 	const dim_t step   = std::lcm( mr, nr );
-	const bool  bs_ok  = ( kc_max > kc ) == sysfs && mc % step == 0 && nc % step == 0;
+	const bool  stream = sysfs && bli_xsimd::native_transposed<T>;
+	const bool  bs_ok  = ( kc_max > kc ) == ( sysfs && !stream ) && ( !stream || mc == step ) && mc % step == 0 && nc % step == 0;
 	say( tname<T>(), " blocksizes MC ", mc, " KC ", kc, "/", kc_max, " NC ", nc, " from ",
 	     sysfs ? "the sysfs cache geometry" : "the configuration (no sysfs)", ": ", bs_ok ? "pass" : "FAIL" );
 	bad += !bs_ok;
