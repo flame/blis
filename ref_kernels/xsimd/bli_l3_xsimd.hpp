@@ -178,11 +178,14 @@ inline void prefetch_for_write( [[maybe_unused]] const void* p )
 
 // Inlines every call in the kernel, the lambdas too: gcc 13 for aarch64
 // otherwise calls them out of line and keeps acc in memory (half speed on
-// Neoverse N2).
+// Neoverse N2). BLI_XSIMD_ALWAYS_INLINE goes on a lambda that flatten
+// leaves out of line: the solve rows of gemmtrsm with gcc 12 and 13.
 #if defined(__GNUC__) || defined(__clang__)
 #define BLI_XSIMD_FLATTEN __attribute__((flatten))
+#define BLI_XSIMD_ALWAYS_INLINE __attribute__((always_inline))
 #else
 #define BLI_XSIMD_FLATTEN
+#define BLI_XSIMD_ALWAYS_INLINE
 #endif
 
 // P := kappa * A for one micropanel with broadcast factor 1: P(i, k) at
@@ -449,7 +452,7 @@ BLI_XSIMD_FLATTEN void gemmtrsm
 	} );
 
 	// Row i needs the solved rows before it (lower) or after it (upper).
-	poet::static_for<0, MR>( [&]( auto s )
+	poet::static_for<0, MR>( [&]( auto s ) BLI_XSIMD_ALWAYS_INLINE
 	{
 		constexpr int i = Lower ? s : MR - 1 - s;
 		poet::static_for<0, MR>( [&]( auto l )
