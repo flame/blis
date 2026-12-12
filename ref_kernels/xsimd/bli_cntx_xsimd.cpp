@@ -215,17 +215,21 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 		bli_cntx_set_ukr_dt( bli_cntx_get_ukr_dt( dt, u, ref ), dt, u, cntx );
 	using A = xsimd::default_arch;
 	constexpr int MR = native_shape<T>.mr, NV = native_shape<T>.nv, KU = native_shape<T>.ku;
-	// The reference packm has vector paths for the panel widths MR and NR of
-	// the reference context, and beats the xsimd one there (zen3, float, gemm
-	// n = 512: 0.986 vs 0.915 of native). It stays when both widths hit them,
-	// and without AVX-512: SSE2 emulates the masked loads and stores (clang,
-	// generic, float, n = 512: 0.82 vs 1.22).
+	// The packm of the configuration (assembly on haswell and zen3, the
+	// reference C one elsewhere) has vector paths for the panel widths MR and
+	// NR of the reference context, and beats the xsimd one there (zen3, float,
+	// gemm n = 512: 0.986 vs 0.915 of native). It stays when both widths hit
+	// them, and without AVX-512: SSE2 emulates the masked loads and stores
+	// (clang, generic, float, n = 512: 0.82 vs 1.22). The assembly one also
+	// beats the reference C one (zen3 on Genoa, clang, float gemm: 0.998 to
+	// 1.006 of native, against 0.972 to 0.983).
 	constexpr packm_cxk_ker_ft ref_packm
 		= std::is_same_v<T, float> ? &PASTEMAC( s, s, REFNAME( packm ) ) : &PASTEMAC( d, d, REFNAME( packm ) );
-	const auto ref_fast = [&]( dim_t w )
+	const auto own_packm = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, cntx ) );
+	const auto ref_fast  = [&]( dim_t w )
 	{ return w == bli_cntx_get_blksz_def_dt( dt, BLIS_MR, ref ) || w == bli_cntx_get_blksz_def_dt( dt, BLIS_NR, ref ); };
 	const bool             xs = XSIMD_WITH_AVX512F && !( ref_fast( MR ) && ref_fast( NV * lanes<T> ) );
-	const packm_cxk_ker_ft pk = xs ? &packm<T, A, ref_packm> : ref_packm;
+	const packm_cxk_ker_ft pk = xs ? &packm<T, A, ref_packm> : own_packm;
 	bli_cntx_set_ukr_dt( reinterpret_cast<void_fp>( pk ), dt, BLIS_PACKM_KER, cntx );
 	// The transposed kernel takes the reference gemmtrsm, as the skx
 	// assembly one: its triangle would lie along the vectors.

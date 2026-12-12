@@ -681,14 +681,15 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 		bad += pc == 0;
 	}
 	{
-		// The context keeps the reference packm without AVX-512, and when both
-		// widths of its block are MR or NR of the reference context (the
-		// reference vector paths).
+		// The context keeps the packm of the configuration without AVX-512, and
+		// when both widths of its block are MR or NR of the reference context
+		// (the vector paths).
 		const auto pk     = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, mine ) );
+		const auto own_pk = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, native ) );
 		const auto ref_pk = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, &ref ) );
 		const auto fast   = [&]( dim_t w )
 		{ return w == bli_cntx_get_blksz_def_dt( dt, BLIS_MR, &ref ) || w == bli_cntx_get_blksz_def_dt( dt, BLIS_NR, &ref ); };
-		const bool want_ref = !XSIMD_WITH_AVX512F
+		const bool want_own = !XSIMD_WITH_AVX512F
 		                   || ( fast( bli_cntx_get_blksz_def_dt( dt, BLIS_MR, mine ) )
 		                        && fast( bli_cntx_get_blksz_def_dt( dt, BLIS_NR, mine ) ) );
 		fallback_packm      = ref_pk;
@@ -696,10 +697,10 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 		control_packm       = xs;
 		const long f        = check_packm<T>( xs, ref_pk, mine ) + check_packm<T>( pk, ref_pk, mine );
 		const long pc       = check_packm<T>( &packm_changes_one<T>, ref_pk, mine );
-		say( tname<T>(), " packm of the xsimd context is ", pk != ref_pk ? "xsimd" : "reference", ", expected ",
-		     want_ref ? "reference" : "xsimd", "; xsimd packm vs reference: ", f ? "FAIL" : "pass", " (", f,
+		say( tname<T>(), " packm of the xsimd context is ", pk == own_pk ? "the configuration's" : pk == ref_pk ? "reference" : "xsimd", ", expected ",
+		     want_own ? "the configuration's" : "xsimd", "; it and the xsimd packm vs reference: ", f ? "FAIL" : "pass", " (", f,
 		     " mismatches); positive control, changed element: ", pc ? "caught" : "MISSED" );
-		bad += ( pk == ref_pk ) != want_ref;
+		bad += ( pk == own_pk ) != want_own;
 		bad += f != 0;
 		bad += pc == 0;
 	}
