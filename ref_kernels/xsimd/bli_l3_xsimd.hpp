@@ -295,13 +295,12 @@ XSIMD_INLINE void each_ij( dim_t m, dim_t n, inc_t rs_c, inc_t cs_c, F f )
 // Forced inline: gemm and gemmtrsm both call it, and an out-of-line copy
 // returns acc through memory.
 template <typename T, typename Arch, int MR, int NV, int KU>
-XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T* a, const T* b )
+XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T* a, const T* b,
+                                                               std::array<xsimd::batch<T, Arch>, MR * NV> acc = {} )
 {
 	using V = xsimd::batch<T, Arch>;
 	constexpr int L  = int( V::size );
 	constexpr int NR = NV * L;
-
-	std::array<V, MR * NV> acc{};
 
 	// One rank-1 update: C_r += a(:,p) * b(p,:).
 	const auto step = [&]( const T* ap, const T* bp )
@@ -389,7 +388,8 @@ BLI_XSIMD_NOINLINE void store_cols( const T* ct, T beta_s, T* c, inc_t cs_c )
 // C := beta * C + alpha * A * B for one MR x NR tile.
 // The kernel prefers row-stored C (cs_c == 1). Every other case, edge
 // tiles included, goes through a contiguous temporary tile.
-template <typename T, typename Arch, int MR, int NV, int KU>
+// CP > 0: C is prefetched CP k steps before the end of the k loop, else before it.
+template <typename T, typename Arch, int MR, int NV, int KU, int CP = 0>
 BLI_XSIMD_FLATTEN void gemm
      (
              dim_t      m,
@@ -411,9 +411,10 @@ BLI_XSIMD_FLATTEN void gemm
 	T* c = static_cast<T*>( c0 );
 
 	// The C update follows the k loop. For large problems C comes from L3 or
-	// memory: start every line of the m x n tile on its way now.
-	if ( cs_c == 1 )
+	// memory: start every line of the m x n tile on its way.
+	const auto prefetch_c = [&]
 	{
+		if ( cs_c != 1 ) return;
 		constexpr int line  = int( poet::constructive_interference_size() / sizeof( T ) );
 		constexpr int lines = ( NR + line - 1 ) / line + 1; // +1: rows need not start a line
 		poet::static_for<0, MR>( [&]( auto i )
@@ -424,10 +425,22 @@ BLI_XSIMD_FLATTEN void gemm
 					prefetch_for_write( c + i * rs_c + ( l * line < n ? l * line : n - 1 ) );
 				} );
 		} );
+	};
+	const T* a = static_cast<const T*>( a0 );
+	const T* b = static_cast<const T*>( b0 );
+	std::array<V, MR * NV> acc;
+	if constexpr ( CP > 0 )
+	{
+		const dim_t k0 = k > CP ? k - CP : 0;
+		acc = kloop<T, Arch, MR, NV, KU>( k0, a, b );
+		prefetch_c();
+		acc = kloop<T, Arch, MR, NV, KU>( k - k0, a + k0 * MR, b + k0 * NR, acc );
 	}
-
-	const std::array<V, MR * NV> acc
-		= kloop<T, Arch, MR, NV, KU>( k, static_cast<const T*>( a0 ), static_cast<const T*>( b0 ) );
+	else
+	{
+		prefetch_c();
+		acc = kloop<T, Arch, MR, NV, KU>( k, a, b );
+	}
 
 	const V alpha( *static_cast<const T*>( alpha0 ) );
 	const T beta_s = *static_cast<const T*>( beta0 );
@@ -476,7 +489,10 @@ BLI_XSIMD_FLATTEN void gemm
 }
 
 // gemm on C^T = B^T A^T: a column-preferential kernel with MR = NV * lanes
-// rows of A as vectors and NR = MR columns of B as broadcasts.
+// rows of A as vectors and NR = MR columns of B as broadcasts. C is
+// prefetched 32 k steps before the end: 448 cycles at 14 per step (28 FMA,
+// 2 ports) cover 100 ns of memory latency up to 4.5 GHz. Ice Lake SP and
+// Genoa gemm, against 16 steps: -0.15 to +1.1%.
 template <typename T, typename Arch, int MR, int NV, int KU>
 BLI_XSIMD_FLATTEN void gemm_t
      (
@@ -492,7 +508,7 @@ BLI_XSIMD_FLATTEN void gemm_t
        const cntx_t*    cntx
      )
 {
-	gemm<T, Arch, MR, NV, KU>( n, m, k, alpha, b, a, beta, c, cs_c, rs_c, data, cntx );
+	gemm<T, Arch, MR, NV, KU, 32>( n, m, k, alpha, b, a, beta, c, cs_c, rs_c, data, cntx );
 }
 
 // b11 := inv(a11) * ( alpha * b11 - a1x * bx1 ) and C := b11 on the m x n

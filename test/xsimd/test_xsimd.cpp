@@ -137,7 +137,7 @@ long check_ukr( const ukr& u, const cntx_t* cntx )
 	std::mt19937 gen( 42 );
 	std::uniform_real_distribution<T> dist( -1, 1 );
 	const dim_t MR = u.mr, NR = u.nr;
-	const dim_t ks[] = { 0, 1, 2, 3, 4, 5, 7, 8, 9, 64, 257 };
+	const dim_t ks[] = { 0, 1, 2, 3, 4, 5, 7, 8, 9, 32, 33, 64, 257 };
 	const T alphas[] = { T( 1 ), T( -0.7 ), T( 0 ) };
 	const T betas[]  = { T( 0 ), T( 1 ), T( -0.5 ) };
 	const T eps = std::numeric_limits<T>::epsilon();
