@@ -376,10 +376,10 @@ BLI_XSIMD_FLATTEN void gemmtrsm
 	// Row i needs the solved rows before it (lower) or after it (upper).
 	poet::static_for<0, MR>( [&]( auto s )
 	{
-		constexpr int i = Lower ? decltype( s )::value : MR - 1 - decltype( s )::value;
+		constexpr int i = Lower ? s : MR - 1 - s;
 		poet::static_for<0, MR>( [&]( auto l )
 		{
-			if constexpr ( Lower ? decltype( l )::value < i : decltype( l )::value > i )
+			if constexpr ( Lower ? l < i : l > i )
 			{
 				const V ail( a11[ i + l * MR ] );
 				poet::static_for<0, NV>( [&]( auto j )
