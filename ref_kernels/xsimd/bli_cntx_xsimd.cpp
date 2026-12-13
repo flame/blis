@@ -118,8 +118,8 @@ constexpr long kc_l2( long mc, long nr, long elem, cache l2 )
 static_assert( kc_l1( 6, 8, 8, cache{ 32768, 8, 64 }, 7 ) == 256, "haswell kc" );
 static_assert( kc_l1( 6, 8, 8, cache{ 32768, 8, 64 }, 8 ) == 292, "haswell kc max" );
 static_assert( block_outer( 128, 6, 8, cache{ 2097152, 16, 64 }, std::lcm( 4L, 6L ) ) == 1788, "kaveri mc" );
-// Ice Lake SP (1.25 MiB L2), d 16x14 at MC 112; Genoa (1 MiB L2), f 32x14 at MC 224.
-static_assert( kc_l2( 112, 14, 8, cache{ 1310720, 20, 64 } ) == 936, "ice lake d kc" );
+// Ice Lake SP (1.25 MiB L2), d 16x14 at MC 224; Genoa (1 MiB L2), f 32x14 at MC 224.
+static_assert( kc_l2( 224, 14, 8, cache{ 1310720, 20, 64 } ) == 520, "ice lake d kc" );
 static_assert( kc_l2( 224, 14, 4, cache{ 1048576, 8, 64 } ) == 832, "genoa f kc" );
 
 struct caches
@@ -256,12 +256,16 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 	const cache& l1 = c.level[ 0 ];
 	const cache& l2 = c.level[ 1 ];
 	const cache& l3 = c.level[ 2 ];
-	// Streamed panels: MC at its least, KC as large as L2 holds, no larger max.
+	// Streamed panels: KC as large as L2 holds, no larger max. B_r comes from
+	// L3 once per MC rows: elem / (2 MC) bytes per flop. MC >= 28 elem holds it
+	// to 1/56; d at MC 112 (1/28) loses 2 to 3 % on Emerald and Granite Rapids.
+	// Each call pays a fixed C update, so KC stays at least the configuration's.
 	const bool stream = TR && l2.size;
-	const long kc     = stream ? kc_l2( step, nr, elem, l2 )
+	const long mc_s   = ( 28 * elem + step - 1 ) / step * step;
+	const long kc     = stream ? std::max( kc_l2( mc_s, nr, elem, l2 ), config( BLIS_KC, 1 ) )
 	                  : l1.size ? kc_l1( mr, nr, elem, l1, std::max( l1.ways - 1, 1L ) ) : config( BLIS_KC, 1 );
 	const long kc_max = stream || !l1.size ? kc : kc_l1( mr, nr, elem, l1, l1.ways );
-	const long mc     = stream ? step : l2.size ? block_outer( kc, nr, elem, l2, step ) : config( BLIS_MC, step );
+	const long mc     = stream ? mc_s : l2.size ? block_outer( kc, nr, elem, l2, step ) : config( BLIS_MC, step );
 	const long nc     = l3.size ? block_outer( kc, mc, elem, l3, step ) : config( BLIS_NC, step );
 
 	// Changes the entry of type T only.
