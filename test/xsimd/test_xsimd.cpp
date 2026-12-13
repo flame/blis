@@ -740,23 +740,30 @@ int check_all( const cntx_t* mine, const cntx_t* native )
 	     ", the configuration has a ", is_ref ? "reference" : "native", " kernel: ", pick ? "pass" : "FAIL" );
 	bad += !pick;
 
-	// With sysfs cache data the KC max uses all L1 ways, so it exceeds KC;
-	// without it the configuration's values stay, with max = def. The
-	// transposed kernel takes KC from L2, at least the configuration's, with
-	// max = def and MC = the least multiple of the step >= 28 elem.
+	// With cache data (sysfs, or the Windows system call) the KC max uses all
+	// L1 ways, so it exceeds KC; without it the configuration's values stay,
+	// with max = def. The transposed kernel takes KC from L2, at least the
+	// configuration's, with max = def and MC = the least multiple of the step
+	// >= 28 elem.
 	const dim_t mr     = bli_cntx_get_blksz_def_dt( dt, BLIS_MR, mine );
 	const dim_t nr     = bli_cntx_get_blksz_def_dt( dt, BLIS_NR, mine );
 	const dim_t mc     = bli_cntx_get_blksz_def_dt( dt, BLIS_MC, mine );
 	const dim_t kc     = bli_cntx_get_blksz_def_dt( dt, BLIS_KC, mine );
 	const dim_t kc_max = bli_cntx_get_blksz_max_dt( dt, BLIS_KC, mine );
 	const dim_t nc     = bli_cntx_get_blksz_def_dt( dt, BLIS_NC, mine );
+#ifdef _WIN32
+	const bool  sysfs  = true; // GetLogicalProcessorInformationEx
+	const char* geo    = "the Windows cache geometry";
+#else
 	const bool  sysfs  = std::ifstream( "/sys/devices/system/cpu/cpu0/cache/index0/size" ).good();
+	const char* geo    = sysfs ? "the sysfs cache geometry" : "the configuration (no sysfs)";
+#endif
 	const dim_t step   = std::lcm( mr, nr );
 	const bool  stream = sysfs && bli_xsimd::native_transposed<T>;
 	const bool  bs_ok  = ( kc_max > kc ) == ( sysfs && !stream ) && ( !stream || ( mc == ( 28 * dim_t( sizeof( T ) ) + step - 1 ) / step * step
 	                                                                && kc >= bli_cntx_get_blksz_def_dt( dt, BLIS_KC, native ) ) ) && mc % step == 0 && nc % step == 0;
 	say( tname<T>(), " blocksizes MC ", mc, " KC ", kc, "/", kc_max, " NC ", nc, " from ",
-	     sysfs ? "the sysfs cache geometry" : "the configuration (no sysfs)", ": ", bs_ok ? "pass" : "FAIL" );
+	     geo, ": ", bs_ok ? "pass" : "FAIL" );
 	bad += !bs_ok;
 
 	// Positive controls: the check must catch a dropped rank-1 update and a

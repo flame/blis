@@ -50,6 +50,9 @@
 
 #ifdef __linux__
 #include <unistd.h>
+#elif defined( _WIN32 )
+#include <vector>
+#include <windows.h>
 #endif
 
 // The reference kernels of this configuration: the level-1 xsimd kernels
@@ -149,6 +152,21 @@ constexpr long count_cpus( const char* s )
 static_assert( count_cpus( "3-4\n" ) == 2 && count_cpus( "12-15" ) == 4, "cpu list" );
 static_assert( count_cpus( "0,2,4-7,10\n" ) == 7 && count_cpus( "5" ) == 1, "cpu list" );
 
+#if defined( __linux__ ) || defined( _WIN32 )
+// One cache of a CPU, `sharing` CPUs on it. Per level the smallest data or
+// unified cache wins: the blocksizes then fit every core type of a hybrid
+// CPU and do not depend on the CPU that runs bli_init(). Each thread packs
+// its own A_c, so L2 is divided by the CPUs that share it. L1 and L3 are
+// not: an SMT sibling rarely shares the core, and the threads share B_c.
+void keep( caches& c, long lvl, long sharing, cache x )
+{
+	if ( lvl == 2 && sharing > 1 ) x.size /= sharing;
+	if ( lvl < 1 || lvl > 3 || x.ways <= 0 || x.line <= 0 || x.sets() <= 0 ) return;
+	cache& best = c.level[ lvl - 1 ];
+	if ( best.size == 0 || x.size < best.size ) best = x;
+}
+#endif
+
 #ifdef __linux__
 // The first line of a file, without the newline; empty if it is missing.
 std::string read_line( const std::string& path )
@@ -168,12 +186,7 @@ long read_size( const std::string& path )
 	return *end == 'K' ? v << 10 : *end == 'M' ? v << 20 : v;
 }
 
-// Linux sysfs, every CPU; other systems get no geometry. Per level the
-// smallest data or unified cache wins: the blocksizes then fit every core
-// type of a hybrid CPU and do not depend on the CPU that runs bli_init().
-// Each thread packs its own A_c, so L2 is divided by the CPUs in
-// shared_cpu_list. L1 and L3 are not: an SMT sibling rarely shares the
-// core, and the threads share B_c.
+// Linux sysfs, every cache of every CPU.
 caches query_caches()
 {
 	caches c{};
@@ -186,17 +199,36 @@ caches query_caches()
 			const std::string type = read_line( dir + "type" );
 			if ( type.empty() ) break;
 			if ( type == "Instruction" ) continue;
-
-			const long lvl     = read_size( dir + "level" );
-			const long sharing = count_cpus( read_line( dir + "shared_cpu_list" ).c_str() );
-			cache      x{ read_size( dir + "size" ), read_size( dir + "ways_of_associativity" ),
-			              read_size( dir + "coherency_line_size" ) };
-			if ( lvl == 2 && sharing > 1 ) x.size /= sharing;
-			if ( lvl < 1 || lvl > 3 || x.ways <= 0 || x.line <= 0 || x.sets() <= 0 ) continue;
-
-			cache& best = c.level[ lvl - 1 ];
-			if ( best.size == 0 || x.size < best.size ) best = x;
+			keep( c, read_size( dir + "level" ), count_cpus( read_line( dir + "shared_cpu_list" ).c_str() ),
+			      cache{ read_size( dir + "size" ), read_size( dir + "ways_of_associativity" ),
+			             read_size( dir + "coherency_line_size" ) } );
 		}
+	return c;
+}
+#elif defined( _WIN32 )
+// Windows: every cache that GetLogicalProcessorInformationEx reports; the
+// sharing CPUs are the bits of its processor group mask.
+caches query_caches()
+{
+	caches c{};
+	DWORD len = 0;
+	GetLogicalProcessorInformationEx( RelationCache, nullptr, &len );
+	std::vector<char> buf( len );
+	if ( len == 0
+	     || !GetLogicalProcessorInformationEx( RelationCache,
+	                                           reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>( buf.data() ), &len ) )
+		return c;
+	for ( DWORD off = 0; off < len; )
+	{
+		const auto* e = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>( buf.data() + off );
+		off += e->Size;
+		const CACHE_RELATIONSHIP& r = e->Cache;
+		if ( e->Relationship != RelationCache || r.Type == CacheInstruction || r.Associativity == CACHE_FULLY_ASSOCIATIVE )
+			continue;
+		long sharing = 0;
+		for ( KAFFINITY m = r.GroupMask.Mask; m != 0; m &= m - 1 ) ++sharing;
+		keep( c, r.Level, sharing, cache{ long( r.CacheSize ), long( r.Associativity ), long( r.LineSize ) } );
+	}
 	return c;
 }
 #else
