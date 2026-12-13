@@ -208,7 +208,7 @@ void gemmtrsm_drops_last_k( dim_t m, dim_t n, dim_t k, const void* al, const voi
                             const cntx_t* x )
 {
 	using namespace bli_xsimd;
-	gemmtrsm<T, xsimd::default_arch, native_shape<T>.mr, native_shape<T>.nv, native_shape<T>.ku, Lower>
+	gemmtrsm<T, xsimd::default_arch, native_shape<T>.mr, native_shape<T>.nv, Lower>
 		( m, n, k > 0 ? k - 1 : 0, al, a1x, a11, bx1, b11, c, rs, cs, d, x );
 }
 

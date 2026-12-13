@@ -270,9 +270,9 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 	                        : reinterpret_cast<void_fp>( &gemm<T, A, MR, NV, KU, 0, prefetch_steps( MR, NV )> ), dt, BLIS_GEMM_UKR, cntx );
 	bli_cntx_set_ukr_pref_dt( !TR, dt, BLIS_GEMM_UKR_ROW_PREF, cntx );
 	bli_cntx_set_ukr_dt( TR ? bli_cntx_get_ukr_dt( dt, BLIS_GEMMTRSM_L_UKR, ref )
-	                        : reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, KU, true> ), dt, BLIS_GEMMTRSM_L_UKR, cntx );
+	                        : reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, true> ), dt, BLIS_GEMMTRSM_L_UKR, cntx );
 	bli_cntx_set_ukr_dt( TR ? bli_cntx_get_ukr_dt( dt, BLIS_GEMMTRSM_U_UKR, ref )
-	                        : reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, KU, false> ), dt, BLIS_GEMMTRSM_U_UKR, cntx );
+	                        : reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, false> ), dt, BLIS_GEMMTRSM_U_UKR, cntx );
 	for ( ukr_pref_t u : { BLIS_GEMMTRSM_L_UKR_ROW_PREF, BLIS_GEMMTRSM_U_UKR_ROW_PREF } )
 		bli_cntx_set_ukr_pref_dt( TR ? bli_cntx_get_ukr_prefs_dt( dt, u, ref ) : true, dt, u, cntx );
 
