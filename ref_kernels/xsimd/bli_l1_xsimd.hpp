@@ -154,7 +154,7 @@ void invscalv( invscalv_params, BLIS_CNTX_PARAM )
 	const T a = get<T>( alpha );
 	if ( incx != 1 || is01( a ) ) return Ref( conjalpha, n, alpha, x, incx, cntx );
 	// x * (1 / alpha), like the reference kernel built with
-	// -funsafe-math-optimizations; a division per element ran 1.3-3.6x slower.
+	// -funsafe-math-optimizations: a division per element is slower.
 	const T ia = T( 1 ) / a;
 	map<T, Arch>( n, static_cast<T*>( x ), [ia]( auto v ) { return splat<decltype( v )>( ia ) * v; },
 	              static_cast<const T*>( x ) );

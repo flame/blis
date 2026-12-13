@@ -108,15 +108,14 @@ constexpr int a_regs( const target& t, int mr, bool first )
 
 // Vector registers that KU unrolled k steps hold: the accumulators, then
 // NV vectors of B and the A registers of each step, and off x86 the
-// product of an unfused fma. Compilers hoist the loads of all KU steps,
-// except where kloop makes them wait, and the steps hold the registers of
-// one. AVX-512 at KU = 2: the B loads of the second step wait for the
-// first; not when NV > MR (gcc 14 then loads all MR broadcasts of a step
-// at once: 4x6v spills). AVX2 with NV >= 2: every load of a step waits for
-// all fmas of the one before (gcc and clang spill 12x1v at KU = 4); gcc 12
-// and 13 still spill one accumulator of 6x2v at KU = 4, so use gcc >= 14.
-// gcc 14 to 16 move one accumulator between registers (3 moves per KU = 4
-// loop): 2 to 4% of double gemm on Zen 3, where clang is at parity.
+// product of an unfused fma. Compilers hoist the loads of all KU steps.
+// Where kloop makes the loads of a step wait for the step before, the
+// steps hold the registers of one: AVX2 with NV >= 2, and AVX-512 at
+// KU = 2 with NV <= MR (with NV > MR, gcc loads all MR broadcasts of a
+// step at once).
+// AVX2 6x2v at KU = 4: gcc 12 and 13 spill one accumulator, and gcc 14 to
+// 16 move one between registers (2 to 4% of double gemm on Zen 3). Clang
+// does neither.
 constexpr int live_regs( const target& t, int mr, int nv, int ku )
 {
 	if ( t.bcast && t.fused && ( t.vregs == 32 ? ku == 2 && nv <= mr : nv > 1 ) ) ku = 1;
@@ -181,8 +180,7 @@ constexpr shape native_shape = pick_shape( native_target<T> );
 // x86 loads the A of a k step as MR broadcasts from memory and B as NV
 // vectors. With 32 registers the kernel runs on C^T = B^T A^T instead, as
 // the skx assembly kernel: A, streamed from L2, comes as vectors, and B,
-// held in L1, as broadcasts (Ice Lake SP, gemm n = 2048, gcc 14 and
-// clang 21: 1.01 to 1.08 of native, against 0.93 to 1.01).
+// held in L1, as broadcasts.
 template <typename T>
 constexpr bool native_transposed = native_target<T>.bcast && native_target<T>.vregs == 32;
 
@@ -202,14 +200,12 @@ inline void prefetch_for_read( [[maybe_unused]] const void* p )
 }
 
 // The k steps that the row kernel prefetches A ahead: about 96 cycles at
-// MR * NV / 2 cycles per step (two fma ports). Ice Lake (haswell config) gemm
-// is flat from 60 to 120 cycles and 3 to 6% slower without the prefetch.
+// MR * NV / 2 cycles per step (two fma ports).
 constexpr int prefetch_steps( int mr, int nv ) { return ( 192 + mr * nv - 1 ) / ( mr * nv ); }
 
-// Inlines every call in the kernel, the lambdas too: gcc 13 for aarch64
-// otherwise calls them out of line and keeps acc in memory (half speed on
-// Neoverse N2). BLI_XSIMD_ALWAYS_INLINE goes on a lambda that flatten
-// leaves out of line: the solve rows of gemmtrsm with gcc 12 and 13.
+// Inlines every call in the kernel, the lambdas too: without it, gcc
+// spills accumulators. gcc leaves some lambdas out of line all the same:
+// BLI_XSIMD_ALWAYS_INLINE goes on them.
 #if defined(__GNUC__) || defined(__clang__)
 #define BLI_XSIMD_FLATTEN __attribute__((flatten))
 #define BLI_XSIMD_ALWAYS_INLINE __attribute__((always_inline))
@@ -220,8 +216,8 @@ constexpr int prefetch_steps( int mr, int nv ) { return ( 192 + mr * nv - 1 ) / 
 #define BLI_XSIMD_NOINLINE
 #endif
 
-// The k loop starts a 64-byte line: clang's 125-byte d loop then spans 2
-// lines, not 3 (3 to 4 % slower on Redwood Cove).
+// The k loop starts a 64-byte line: clang's 125-byte double loop then
+// spans 2 lines, not 3.
 #if defined(__clang__) && __has_cpp_attribute(clang::code_align)
 #define BLI_XSIMD_KLOOP_ALIGN [[clang::code_align(64)]]
 #else
@@ -353,8 +349,7 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 		{
 			// Integer arithmetic: the address may lie past the end of the panel.
 			// Each step moves the address by MR elements, so ceil(MR elem / line)
-			// lines per step reach every line of A. One more line per step costs
-			// 3 to 5 % on Golden and Redwood Cove (6973P-C, Core Ultra 7 155H).
+			// lines per step reach every line of A.
 			constexpr int line  = int( poet::constructive_interference_size() );
 			const auto    ahead = reinterpret_cast<std::uintptr_t>( ap ) + PA * MR * sizeof( T );
 			poet::static_for<0, ( MR * int( sizeof( T ) ) + line - 1 ) / line>( [&]( auto l )
@@ -380,8 +375,6 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 		} );
 	};
 
-	// Not poet::dynamic_for: its out-of-line tail takes the body by
-	// reference, so acc escapes and clang keeps it in memory.
 	BLI_XSIMD_KLOOP_ALIGN for ( dim_t q = k / KU; q != 0; --q )
 	{
 		poet::static_for<0, KU>( [&]( auto u )
@@ -411,8 +404,8 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 }
 
 // C := beta * C + ct for a full tile of column-stored C, ct an MR x NR
-// row-stored tile: L x L transposes give the columns of C. Out of line, so
-// that its registers do not crowd the k loop (gcc 12 then spills).
+// row-stored tile: L x L transposes give the columns of C. Out of line:
+// inlined into gemm, it makes gcc spill.
 template <typename T, typename Arch, int MR, int NV>
 BLI_XSIMD_NOINLINE void store_cols( const T* ct, T beta_s, T* c, inc_t cs_c )
 {
@@ -566,8 +559,7 @@ BLI_XSIMD_FLATTEN void gemm
 // gemm on C^T = B^T A^T: a column-preferential kernel with MR = NV * lanes
 // rows of A as vectors and NR = MR columns of B as broadcasts. C is
 // prefetched 32 k steps before the end: 448 cycles at 14 per step (28 FMA,
-// 2 ports) cover 100 ns of memory latency up to 4.5 GHz. Ice Lake SP and
-// Genoa gemm, against 16 steps: -0.15 to +1.1%.
+// 2 ports) cover 100 ns of memory latency up to 4.5 GHz.
 template <typename T, typename Arch, int MR, int NV, int KU>
 BLI_XSIMD_FLATTEN void gemm_t
      (
@@ -591,7 +583,7 @@ BLI_XSIMD_FLATTEN void gemm_t
 // columns. With preinversion, packm stores the inverse of its diagonal.
 // The solve runs on the registers of the gemm update. Like the reference
 // kernel, it writes all of b11: packm fills the edge padding with zeros.
-// The update has KU = 1: at KU = 4 gcc 12 to 16 spill (AVX2 6x2v).
+// The update has KU = 1: at KU = 4 gcc spills (AVX2 6x2v).
 template <typename T, typename Arch, int MR, int NV, bool Lower>
 BLI_XSIMD_FLATTEN void gemmtrsm
      (

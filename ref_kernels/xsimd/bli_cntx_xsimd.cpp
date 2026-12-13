@@ -85,7 +85,7 @@ struct cache
 // Low et al. 2016, sec. 4.3: B_r (kc x nr) stays in L1 while successive
 // A_r (mr x kc) panels replace each other. A_r and B_r share `ways` ways of
 // every set in proportion mr : nr, not rounded to whole ways as in the
-// paper (kc 170 instead of 256 for float 6x16, 2% slower).
+// paper.
 // def: W - 1 ways, one stays free for C. max: all W ways; BLIS merges a
 // small last k block into the one before, which saves one pass over C.
 constexpr long kc_l1( long mr, long nr, long elem, cache l1, long ways )
@@ -108,8 +108,7 @@ constexpr long block_outer( long kc, long other, long elem, cache lx, long step 
 // The transposed AVX-512 kernel streams A_r and B_r from L2 (d: 240 B per
 // 14 cycles, against 64 B per cycle), so L1 does not bound KC. The fixed cost
 // of the C update in each call does: KC grows until A_c (mc x kc), B_r and
-// the next B_r fill 4/5 of L2. Ice Lake SP gemm drops 1.6 to 12% from 0.85 of
-// L2 up; on it and on Genoa this KC is 0 to 0.5% below the best KC x MC cell.
+// the next B_r fill 4/5 of L2.
 constexpr long kc_l2( long mc, long nr, long elem, cache l2 )
 {
 	return 4 * l2.size / 5 / ( ( mc + 2 * nr ) * elem );
@@ -249,12 +248,9 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 	constexpr int MR = native_shape<T>.mr, NV = native_shape<T>.nv, KU = native_shape<T>.ku;
 	// The packm of the configuration (assembly on haswell and zen3, the
 	// reference C one elsewhere) has vector paths for the panel widths MR and
-	// NR of the reference context, and beats the xsimd one there (zen3, float,
-	// gemm n = 512: 0.986 vs 0.915 of native). It stays when both widths hit
-	// them, and without AVX-512: SSE2 emulates the masked loads and stores
-	// (clang, generic, float, n = 512: 0.82 vs 1.22). The assembly one also
-	// beats the reference C one (zen3 on Genoa, clang, float gemm: 0.998 to
-	// 1.006 of native, against 0.972 to 0.983).
+	// NR of the reference context, and is faster than the xsimd one there.
+	// It stays when both widths hit them, and without AVX-512: SSE2 emulates
+	// the masked loads and stores.
 	constexpr packm_cxk_ker_ft ref_packm
 		= std::is_same_v<T, float> ? &PASTEMAC( s, s, REFNAME( packm ) ) : &PASTEMAC( d, d, REFNAME( packm ) );
 	const auto own_packm = reinterpret_cast<packm_cxk_ker_ft>( bli_cntx_get_ukr_dt( dt, BLIS_PACKM_KER, cntx ) );
@@ -290,7 +286,7 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 	const cache& l3 = c.level[ 2 ];
 	// Streamed panels: KC as large as L2 holds, no larger max. B_r comes from
 	// L3 once per MC rows: elem / (2 MC) bytes per flop. MC >= 28 elem holds it
-	// to 1/56; d at MC 112 (1/28) loses 2 to 3 % on Emerald and Granite Rapids.
+	// to 1/56.
 	// Each call pays a fixed C update, so KC stays at least the configuration's.
 	const bool stream = TR && l2.size;
 	const long mc_s   = ( 28 * elem + step - 1 ) / step * step;
