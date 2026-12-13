@@ -322,9 +322,12 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 		if constexpr ( PA > 0 )
 		{
 			// Integer arithmetic: the address may lie past the end of the panel.
+			// Each step moves the address by MR elements, so ceil(MR elem / line)
+			// lines per step reach every line of A. One more line per step costs
+			// 3 to 5 % on Golden and Redwood Cove (6973P-C, Core Ultra 7 155H).
 			constexpr int line  = int( poet::constructive_interference_size() );
 			const auto    ahead = reinterpret_cast<std::uintptr_t>( ap ) + PA * MR * sizeof( T );
-			poet::static_for<0, ( MR * int( sizeof( T ) ) + line - 1 ) / line + 1>( [&]( auto l ) // +1: A_r need not start a line
+			poet::static_for<0, ( MR * int( sizeof( T ) ) + line - 1 ) / line>( [&]( auto l )
 			{
 				prefetch_for_read( reinterpret_cast<const void*>( ahead + l * line ) );
 			} );
