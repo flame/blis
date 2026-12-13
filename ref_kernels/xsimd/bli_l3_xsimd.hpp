@@ -491,6 +491,8 @@ BLI_XSIMD_FLATTEN void gemm
 		if ( cs_c != 1 ) return;
 		constexpr int line  = int( poet::constructive_interference_size() / sizeof( T ) );
 		constexpr int lines = ( NR + line - 1 ) / line + 1; // +1: rows need not start a line
+		// gcc 14.2 drops these prefetches: modref sees no side effect in a prefetch and cddce
+		// deletes the calls to the out-of-line lambdas (12-18% gemm d). gcc 14.4, 15 and 16 keep them.
 		poet::static_for<0, MR>( [&]( auto i )
 		{
 			if ( i < m )
