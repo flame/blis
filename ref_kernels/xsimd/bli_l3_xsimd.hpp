@@ -190,6 +190,18 @@ inline void prefetch_for_write( [[maybe_unused]] const void* p )
 #endif
 }
 
+inline void prefetch_for_read( [[maybe_unused]] const void* p )
+{
+#if defined(__GNUC__) || defined(__clang__)
+	__builtin_prefetch( p, 0, 3 );
+#endif
+}
+
+// The k steps that the row kernel prefetches A ahead: about 96 cycles at
+// MR * NV / 2 cycles per step (two fma ports). Ice Lake (haswell config) gemm
+// is flat from 60 to 120 cycles and 3 to 6% slower without the prefetch.
+constexpr int prefetch_steps( int mr, int nv ) { return ( 192 + mr * nv - 1 ) / ( mr * nv ); }
+
 // Inlines every call in the kernel, the lambdas too: gcc 13 for aarch64
 // otherwise calls them out of line and keeps acc in memory (half speed on
 // Neoverse N2). BLI_XSIMD_ALWAYS_INLINE goes on a lambda that flatten
@@ -294,7 +306,8 @@ XSIMD_INLINE void each_ij( dim_t m, dim_t n, inc_t rs_c, inc_t cs_c, F f )
 // A is packed as MR-element columns, B as NR-element rows (BBM = BBN = 1).
 // Forced inline: gemm and gemmtrsm both call it, and an out-of-line copy
 // returns acc through memory.
-template <typename T, typename Arch, int MR, int NV, int KU>
+// PA > 0: A is prefetched PA k steps ahead.
+template <typename T, typename Arch, int MR, int NV, int KU, int PA = 0>
 XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T* a, const T* b,
                                                                std::array<xsimd::batch<T, Arch>, MR * NV> acc = {} )
 {
@@ -305,6 +318,16 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 	// One rank-1 update: C_r += a(:,p) * b(p,:).
 	const auto step = [&]( const T* ap, const T* bp )
 	{
+		if constexpr ( PA > 0 )
+		{
+			// Integer arithmetic: the address may lie past the end of the panel.
+			constexpr int line  = int( poet::constructive_interference_size() );
+			const auto    ahead = reinterpret_cast<std::uintptr_t>( ap ) + PA * MR * sizeof( T );
+			poet::static_for<0, ( MR * int( sizeof( T ) ) + line - 1 ) / line + 1>( [&]( auto l ) // +1: A_r need not start a line
+			{
+				prefetch_for_read( reinterpret_cast<const void*>( ahead + l * line ) );
+			} );
+		}
 		std::array<V, NV> bv;
 		poet::static_for<0, NV>( [&]( auto j ) { bv[ j ] = V::load_unaligned( bp + j * L ); } );
 
@@ -389,7 +412,8 @@ BLI_XSIMD_NOINLINE void store_cols( const T* ct, T beta_s, T* c, inc_t cs_c )
 // The kernel prefers row-stored C (cs_c == 1). Every other case, edge
 // tiles included, goes through a contiguous temporary tile.
 // CP > 0: C is prefetched CP k steps before the end of the k loop, else before it.
-template <typename T, typename Arch, int MR, int NV, int KU, int CP = 0>
+// PA > 0: A is prefetched PA k steps ahead.
+template <typename T, typename Arch, int MR, int NV, int KU, int CP = 0, int PA = 0>
 BLI_XSIMD_FLATTEN void gemm
      (
              dim_t      m,
@@ -432,14 +456,14 @@ BLI_XSIMD_FLATTEN void gemm
 	if constexpr ( CP > 0 )
 	{
 		const dim_t k0 = k > CP ? k - CP : 0;
-		acc = kloop<T, Arch, MR, NV, KU>( k0, a, b );
+		acc = kloop<T, Arch, MR, NV, KU, PA>( k0, a, b );
 		prefetch_c();
-		acc = kloop<T, Arch, MR, NV, KU>( k - k0, a + k0 * MR, b + k0 * NR, acc );
+		acc = kloop<T, Arch, MR, NV, KU, PA>( k - k0, a + k0 * MR, b + k0 * NR, acc );
 	}
 	else
 	{
 		prefetch_c();
-		acc = kloop<T, Arch, MR, NV, KU>( k, a, b );
+		acc = kloop<T, Arch, MR, NV, KU, PA>( k, a, b );
 	}
 
 	const V alpha( *static_cast<const T*>( alpha0 ) );

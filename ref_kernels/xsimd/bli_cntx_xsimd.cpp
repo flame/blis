@@ -235,7 +235,7 @@ void use_xsimd_l3( num_t dt, const caches& c, const cntx_t* ref, cntx_t* cntx )
 	// assembly one: its triangle would lie along the vectors.
 	constexpr bool TR = native_transposed<T>;
 	bli_cntx_set_ukr_dt( TR ? reinterpret_cast<void_fp>( &gemm_t<T, A, MR, NV, KU> )
-	                        : reinterpret_cast<void_fp>( &gemm<T, A, MR, NV, KU> ), dt, BLIS_GEMM_UKR, cntx );
+	                        : reinterpret_cast<void_fp>( &gemm<T, A, MR, NV, KU, 0, prefetch_steps( MR, NV )> ), dt, BLIS_GEMM_UKR, cntx );
 	bli_cntx_set_ukr_pref_dt( !TR, dt, BLIS_GEMM_UKR_ROW_PREF, cntx );
 	bli_cntx_set_ukr_dt( TR ? bli_cntx_get_ukr_dt( dt, BLIS_GEMMTRSM_L_UKR, ref )
 	                        : reinterpret_cast<void_fp>( &gemmtrsm<T, A, MR, NV, KU, true> ), dt, BLIS_GEMMTRSM_L_UKR, cntx );
