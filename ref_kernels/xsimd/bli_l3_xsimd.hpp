@@ -469,7 +469,7 @@ BLI_XSIMD_FLATTEN void gemm
 		return;
 	}
 
-	alignas( Arch::alignment() ) T ct[ MR * NR ] = {};
+	alignas( Arch::alignment() ) T ct[ MR * NR ];
 	poet::static_for<0, MR>( [&]( auto i )
 	{
 		poet::static_for<0, NV>( [&]( auto j )
