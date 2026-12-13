@@ -115,6 +115,8 @@ constexpr int a_regs( const target& t, int mr, bool first )
 // at once: 4x6v spills). AVX2 with NV >= 2: every load of a step waits for
 // all fmas of the one before (gcc and clang spill 12x1v at KU = 4); gcc 12
 // and 13 still spill one accumulator of 6x2v at KU = 4, so use gcc >= 14.
+// gcc 14 to 16 move one accumulator between registers (3 moves per KU = 4
+// loop): 2 to 4% of double gemm on Zen 3, where clang is at parity.
 constexpr int live_regs( const target& t, int mr, int nv, int ku )
 {
 	if ( t.bcast && t.fused && ( t.vregs == 32 ? ku == 2 && nv <= mr : nv > 1 ) ) ku = 1;
