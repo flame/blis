@@ -243,9 +243,9 @@ MK_SANDBOX_OBJS     := $(call gen-obj-paths-from-src,$(SANDBOX_SRC_SUFS),$(MK_SA
 # these files are chosen automatically based on the target configuration.
 ifeq ($(ENABLE_AMD_FRAME_TWEAKS),yes)
 # Build is being done for AMD platforms; remove the objects which DO NOT have
-# an "_amd" suffix.
+# an "_amd" suffix and move the remaining files up to the parent directory.
 MK_FRAME_AMD_OBJS  := $(filter $(BASE_OBJ_FRAME_PATH)/%amd.o, $(MK_FRAME_OBJS))
-FILES_TO_REMOVE := $(subst _amd.o,.o, $(MK_FRAME_AMD_OBJS))
+FILES_TO_REMOVE := $(subst /amd/,/,$(subst _amd.o,.o, $(MK_FRAME_AMD_OBJS)))
 MK_FRAME_OBJS := $(filter-out $(FILES_TO_REMOVE), $(MK_FRAME_OBJS))
 else
 # Build is being done for non-AMD platforms; remove the objects which DO have
