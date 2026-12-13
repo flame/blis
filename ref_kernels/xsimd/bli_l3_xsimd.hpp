@@ -217,6 +217,17 @@ constexpr int prefetch_steps( int mr, int nv ) { return ( 192 + mr * nv - 1 ) / 
 #define BLI_XSIMD_NOINLINE
 #endif
 
+// The k loop starts a 64-byte line: clang's 125-byte d loop then spans 2
+// lines, not 3 (3 to 4 % slower on Redwood Cove).
+#if defined(__clang__) && defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::code_align)
+#define BLI_XSIMD_KLOOP_ALIGN [[clang::code_align(64)]]
+#endif
+#endif
+#ifndef BLI_XSIMD_KLOOP_ALIGN
+#define BLI_XSIMD_KLOOP_ALIGN
+#endif
+
 // P := kappa * A for one micropanel with broadcast factor 1: P(i, k) at
 // p[i + k * ldp] for i < cdim_max, k < n_max, from A(i, k) at
 // a[i * inca + k * lda]; zero where i >= cdim or k >= n. Contiguous columns
@@ -352,7 +363,7 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 
 	// Not poet::dynamic_for: its out-of-line tail takes the body by
 	// reference, so acc escapes and clang keeps it in memory.
-	for ( dim_t q = k / KU; q != 0; --q )
+	BLI_XSIMD_KLOOP_ALIGN for ( dim_t q = k / KU; q != 0; --q )
 	{
 		poet::static_for<0, KU>( [&]( auto u )
 		{
