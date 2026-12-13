@@ -222,12 +222,9 @@ constexpr int prefetch_steps( int mr, int nv ) { return ( 192 + mr * nv - 1 ) / 
 
 // The k loop starts a 64-byte line: clang's 125-byte d loop then spans 2
 // lines, not 3 (3 to 4 % slower on Redwood Cove).
-#if defined(__clang__) && defined(__has_cpp_attribute)
-#if __has_cpp_attribute(clang::code_align)
+#if defined(__clang__) && __has_cpp_attribute(clang::code_align)
 #define BLI_XSIMD_KLOOP_ALIGN [[clang::code_align(64)]]
-#endif
-#endif
-#ifndef BLI_XSIMD_KLOOP_ALIGN
+#else
 #define BLI_XSIMD_KLOOP_ALIGN
 #endif
 
@@ -370,7 +367,7 @@ XSIMD_INLINE std::array<xsimd::batch<T, Arch>, MR * NV> kloop( dim_t k, const T*
 
 		// NEON: A as MR / L vectors, and a by-element fma per row.
 		std::array<V, ( MR + L - 1 ) / L> av;
-		constexpr bool lane = native_target<T>.lane && MR % L == 0;
+		constexpr bool lane = by_lane( native_target<T>, MR );
 		if constexpr ( lane )
 			poet::static_for<0, MR / L>( [&]( auto v ) { av[ v ] = V::load_unaligned( ap + v * L ); } );
 		poet::static_for<0, MR>( [&]( auto i )
