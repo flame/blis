@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <tuple>
 
 #include <poet/poet.hpp>
@@ -402,7 +403,18 @@ BLI_XSIMD_NOINLINE void store_cols( const T* ct, T beta_s, T* c, inc_t cs_c )
 				if constexpr ( h == L )
 					( beta_s == T( 0 ) ? t[ j ] : xsimd::fma( beta, V::load_unaligned( cj ), t[ j ] ) ).store_unaligned( cj );
 				else
-					( beta_s == T( 0 ) ? t[ j ] : xsimd::fma( beta, V::load( cj, mask, u ), t[ j ] ) ).store( cj, mask, u );
+				{
+					const V cv = beta_s == T( 0 ) ? t[ j ] : xsimd::fma( beta, V::load( cj, mask, u ), t[ j ] );
+					if constexpr ( std::is_base_of_v<xsimd::avx512f, Arch> ) cv.store( cj, mask, u );
+					else
+					{
+						// No masked store without AVX-512: Zen 2 to 4 run vmaskmovpd and
+						// vmaskmovps (m256) as 18 and 42 uops, one per 6 and 12 cycles.
+						alignas( Arch::alignment() ) T tj[ V::size ];
+						cv.store_aligned( tj );
+						std::memcpy( cj, tj, h * sizeof( T ) );
+					}
+				}
 			} );
 		} );
 	} );
