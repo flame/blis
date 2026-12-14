@@ -41,6 +41,11 @@
 #define BLIS_SIMD_ALIGN_SIZE        256
 #define BLIS_SIMD_MAX_NUM_REGISTERS 32
 
+// The micro-tile grows with the vector length (MR = 2 * VL / sizeof(T),
+// NR = 10), and the stack buffer is sized for the largest datatype
+// (dcomplex, 16 bytes): s at 2048-bit SVE needs 128 * 10 * 16 = 20480 bytes.
+#define BLIS_STACK_BUF_MAX_SIZE     20480
+
 // SVE-specific configs.
 #define N_L1_SVE_DEFAULT 64
 #define W_L1_SVE_DEFAULT 4
