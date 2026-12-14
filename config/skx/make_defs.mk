@@ -76,7 +76,7 @@ ifeq ($(CC_VENDOR),clang)
 # on the stack. When this is mixed with framework code compiled for general
 # x86_64 mode then chaos ensues (e.g. #514).
 ifeq ($(IS_WIN),yes)
-CKVECFLAGS     := -mavx512f -mavx512dq -mavx512bw -mavx512vl -mfpmath=sse -march=haswell
+CKVECFLAGS     := -mavx512f -mavx512cd -mavx512dq -mavx512bw -mavx512vl -mfpmath=sse -march=haswell
 else
 CKVECFLAGS     := -mavx512f -mavx512dq -mavx512bw -mavx512vl -mfpmath=sse -march=skylake-avx512
 endif

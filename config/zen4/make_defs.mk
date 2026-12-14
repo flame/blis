@@ -65,7 +65,7 @@ endif
 # they make explicit use of the rbp register.
 CKOPTFLAGS         := $(COPTFLAGS) -fomit-frame-pointer
 CROPTFLAGS         := $(CKOPTFLAGS)
-CKVECFLAGS         := -mavx2 -mfma -mavx512f -mavx512dq -mavx512bw -mavx512vl -mavx512vnni -mavx512bf16 -mavx512vbmi -mprefer-vector-width=512 -ftree-vectorize
+CKVECFLAGS         := -mavx2 -mfma -mavx512f -mavx512cd -mavx512dq -mavx512bw -mavx512vl -mavx512vnni -mavx512bf16 -mavx512ifma -mavx512vbmi -mprefer-vector-width=512 -ftree-vectorize
 CRVECFLAGS         := $(CKVECFLAGS)
 ifeq ($(CC_VENDOR),gcc)
   ifeq ($(GCC_OT_9_1_0),yes)  # gcc versions older than 9.1.

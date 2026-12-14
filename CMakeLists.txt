@@ -115,6 +115,28 @@ list(FILTER _cxx_candidates INCLUDE REGEX "\\.(cc|cpp|cxx)$")
 if(_cxx_candidates)
     set(_need_cxx TRUE)
 endif()
+# Opt-in generic C++ gemm kernels: one source, compiled per configuration
+# with its kernel flags (see ref_kernels/xsimd).
+if(BLIS_ENABLE_XSIMD_KERNELS)
+    # An installed xsimd or POET wins; else CMake downloads the pinned release.
+    include(FetchContent)
+    find_package(xsimd 14.3 CONFIG QUIET)
+    if(NOT xsimd_FOUND)
+        set(XSIMD_SKIP_INSTALL ON)
+        FetchContent_Declare(xsimd GIT_REPOSITORY https://github.com/xtensor-stack/xsimd.git
+            GIT_TAG 14.3.0 GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(xsimd)
+    endif()
+    find_package(poet 0.0.3 CONFIG QUIET)
+    if(NOT poet_FOUND)
+        set(POET_BUILD_TESTS OFF)
+        FetchContent_Declare(poet GIT_REPOSITORY https://github.com/flatironinstitute/poet.git
+            GIT_TAG v0.0.3 GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(poet)
+    endif()
+    blis_collect(XSIMDKERN_SRC "${BLIS_SOURCE_DIR}/ref_kernels/xsimd" cpp)
+    set(_need_cxx TRUE)
+endif()
 if(_need_cxx)
     enable_language(CXX)
 endif()
@@ -148,6 +170,21 @@ if(BUILD_TESTING)
     include(BlisTesting)
     add_subdirectory(testsuite)
     blis_register_testsuite_tests()
+    # The test instantiates more kernel shapes, so it needs the ISA flags of
+    # one configuration: a family build has several and skips it. It calls
+    # context init functions that the shared library does not export.
+    if(BLIS_ENABLE_XSIMD_KERNELS AND BLIS_ENABLE_STATIC AND BLIS_CONFIG_NAME IN_LIST BLIS_CONFIG_LIST)
+        set(BLIS_CXXLANGFLAGS -std=c++17) # POET needs C++17; scoped to this block
+        blis_get_cxxflags(${BLIS_CONFIG_NAME} kernel _xsimd_test_flags)
+        blis_flag_group(_xsimd_test_group ${_xsimd_test_flags})
+        add_executable(test_xsimd test/xsimd/test_xsimd.cpp)
+        target_compile_options(test_xsimd PRIVATE ${_xsimd_test_group})
+        target_include_directories(test_xsimd PRIVATE
+            "${PROJECT_BINARY_DIR}/include" "${BLIS_SOURCE_DIR}/ref_kernels/xsimd")
+        target_link_libraries(test_xsimd PRIVATE blis_static xsimd poet::poet)
+        target_compile_definitions(test_xsimd PRIVATE NOMINMAX)
+        add_test(NAME xsimd COMMAND test_xsimd)
+    endif()
     # blastest drivers call lsame_/xerbla_, which may be omitted from the
     # library (lapack-compat mode): in that case those symbols must come from
     # a real LAPACK, so the bundled drivers cannot link. The drivers never

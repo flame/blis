@@ -68,6 +68,40 @@ workflows:
           test: fast
           bld: --broadcast-cflags
 
+      # Generic C++ kernels (BLIS_ENABLE_XSIMD_KERNELS): checks, then a
+      # report of their speed against the native kernels of the
+      # configuration (assembly on haswell and firestorm, reference C on
+      # generic). The report does not fail the job. test_xsimd needs a
+      # single configuration, so the x86_64 family job only builds every
+      # x86 kernel and runs the testsuite.
+      - cmake-unix:
+          name: cmake-linux-xsimd-x86_64
+          executor: linux
+          config: x86_64
+          test: fast
+          xsimd: 1
+          xsimd_test: 0
+      - cmake-unix:
+          name: cmake-linux-xsimd-haswell
+          executor: linux
+          config: haswell
+          test: fast
+          xsimd: 1
+      - cmake-unix:
+          name: cmake-linux-xsimd-generic
+          executor: linux
+          config: generic
+          test: fast
+          xsimd: 1
+      - cmake-unix:
+          name: cmake-macos-xsimd-firestorm
+          executor: macos
+          cc: clang
+          cxx: clang++
+          config: firestorm
+          test: fast
+          xsimd: 1
+
       # s390x cross-compilation
       - cmake-unix:
           name: cmake-linux-s390x-z15
@@ -234,6 +268,14 @@ jobs:
         type: integer
         default: 0
         description: "Package installed files for distribution"
+      xsimd:
+        type: integer
+        default: 0
+        description: "Build the generic C++ kernels, check them and report their speed"
+      xsimd_test:
+        type: integer
+        default: 1
+        description: "With xsimd, run test_xsimd and its speed report (single configurations only)"
     executor: << parameters.executor >>
     steps:
       - checkout
@@ -348,6 +390,10 @@ jobs:
               export TESTSUITE_WRAPPER="$DIST_PATH/../toolchain/qemu-riscv64 -cpu rv64,vext_spec=v1.0,v=true,vlen=128 -B 0x100000";
             fi
 
+            if [ "<< parameters.xsimd >>" = 1 ]; then
+              CMAKE_OPTS+=("-DBLIS_ENABLE_XSIMD_KERNELS=ON")
+            fi
+
             # Handle LDFLAGS
             if [ -n "<< parameters.ldflags >>" ]; then
               CMAKE_OPTS+=("-DCMAKE_EXE_LINKER_FLAGS=<< parameters.ldflags >>")
@@ -382,6 +428,21 @@ jobs:
             - run:
                 name: Run testsuite
                 command: cd _build && ../ci/do_testsuite.sh << parameters.test >> << parameters.thr >>
+
+      - when:
+          condition:
+            and:
+              - << parameters.xsimd >>
+              - << parameters.xsimd_test >>
+          steps:
+            - run:
+                name: xsimd kernel checks and speed report
+                command: |
+                  cd _build
+                  ctest --no-tests=error -R '^xsimd$' -V
+                  ./test_xsimd bench | tee xsimd-report.txt
+            - store_artifacts:
+                path: _build/xsimd-report.txt
 
       - when:
           condition: << parameters.sde >>

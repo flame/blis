@@ -82,6 +82,21 @@ foreach(c ${BLIS_CONFIG_LIST})
     blis_add_objects(blis_obj_refinit_${c} CONFIG ${c} CLASS refinit SOURCES ${REFINIT_SRC})
     blis_add_objects(blis_obj_refkern_${c} CONFIG ${c} CLASS refkern SOURCES ${REFKERN_SRC})
 endforeach()
+if(BLIS_ENABLE_XSIMD_KERNELS)
+    # POET needs C++17; the other C++ sources keep their standard.
+    set(_cxxlang_saved ${BLIS_CXXLANGFLAGS})
+    set(BLIS_CXXLANGFLAGS -std=c++17)
+    foreach(c ${BLIS_CONFIG_LIST})
+        # The kernel class: the full ISA of the configuration (refkern
+        # drops AVX-512 on skx, for one).
+        blis_add_objects(blis_obj_xsimdkern_${c} CONFIG ${c} CLASS kernel SOURCES ${XSIMDKERN_SRC})
+        target_link_libraries(blis_obj_xsimdkern_${c} PRIVATE xsimd poet::poet)
+        # windows.h (blis.h) must not define min and max: POET and xsimd call them.
+        target_compile_definitions(blis_obj_xsimdkern_${c} PRIVATE NOMINMAX)
+    endforeach()
+    set(BLIS_CXXLANGFLAGS ${_cxxlang_saved})
+    target_compile_definitions(blis_obj_frame PRIVATE BLIS_ENABLE_XSIMD_KERNELS)
+endif()
 
 foreach(k ${BLIS_KERNEL_LIST})
     blis_kconfig_for(${k} _kc)

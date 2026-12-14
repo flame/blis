@@ -103,6 +103,7 @@ else()
 endif()
 
 option(BLIS_ENABLE_AMD_FRAME_TWEAKS "Use AMD-customized framework files (zen configs only)" OFF)
+option(BLIS_ENABLE_XSIMD_KERNELS "Use the generic C++ gemm, gemmtrsm, level-1v and level-1f kernels where a configuration has the reference s/d ones (installed xsimd and POET, else CMake downloads them)" OFF)
 set(BLIS_FORCE_VERSION "" CACHE STRING "Version string override (skips git/version-file detection)")
 option(BLIS_BUILD_EXAMPLES "Build the example programs" OFF)
 
