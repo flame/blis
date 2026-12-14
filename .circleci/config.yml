@@ -70,12 +70,21 @@ workflows:
 
       # Generic C++ kernels (BLIS_ENABLE_XSIMD_KERNELS): checks, then a
       # report of their speed against the native kernels of the
-      # configuration (assembly on x86_64 and firestorm, reference C on
-      # generic). The report does not fail the job.
+      # configuration (assembly on haswell and firestorm, reference C on
+      # generic). The report does not fail the job. test_xsimd needs a
+      # single configuration, so the x86_64 family job only builds every
+      # x86 kernel and runs the testsuite.
       - cmake-unix:
           name: cmake-linux-xsimd-x86_64
           executor: linux
           config: x86_64
+          test: fast
+          xsimd: 1
+          xsimd_test: 0
+      - cmake-unix:
+          name: cmake-linux-xsimd-haswell
+          executor: linux
+          config: haswell
           test: fast
           xsimd: 1
       - cmake-unix:
@@ -263,6 +272,10 @@ jobs:
         type: integer
         default: 0
         description: "Build the generic C++ kernels, check them and report their speed"
+      xsimd_test:
+        type: integer
+        default: 1
+        description: "With xsimd, run test_xsimd and its speed report (single configurations only)"
     executor: << parameters.executor >>
     steps:
       - checkout
@@ -417,7 +430,10 @@ jobs:
                 command: cd _build && ../ci/do_testsuite.sh << parameters.test >> << parameters.thr >>
 
       - when:
-          condition: << parameters.xsimd >>
+          condition:
+            and:
+              - << parameters.xsimd >>
+              - << parameters.xsimd_test >>
           steps:
             - run:
                 name: xsimd kernel checks and speed report
