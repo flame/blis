@@ -86,10 +86,13 @@ int bli_gks_init( void )
 
 #ifdef BLIS_ENABLE_XSIMD_KERNELS
 	// Replace the reference gemm microkernels with the generic C++ kernels.
+	// Only for the active configuration: each init is compiled with the
+	// kernel flags of its configuration, which the host may not support.
 	#undef GENTCONF
 	#define GENTCONF( CONFIG, config ) \
 	\
-	PASTEMAC(cntx_init_,config,_xsimd)( gks[ PASTECH(BLIS_ARCH_,CONFIG) ], false );
+	if ( bli_arch_query_id() == PASTECH(BLIS_ARCH_,CONFIG) ) \
+		PASTEMAC(cntx_init_,config,_xsimd)( gks[ PASTECH(BLIS_ARCH_,CONFIG) ], false );
 
 	INSERT_GENTCONF
 #endif
