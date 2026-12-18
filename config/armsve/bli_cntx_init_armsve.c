@@ -39,16 +39,10 @@ void bli_cntx_init_armsve( cntx_t* cntx )
 	// Set default kernel blocksizes and functions.
 	bli_cntx_init_armsve_ref( cntx );
 
-	// If we are autodetecting the correct aarch64 config, then we have to make sure
-	// that SVE instructions are actually available since these are used in determining
-	// the register blocksizes.
-	#ifdef BLIS_FAMILY_ARM64
-	uint32_t family, model, features = 0;
-	bli_cpuid_query( &family, &model, &features );
-
-	if ( ! bli_cpuid_has_features( features, FEATURE_SVE ) )
+	// arm64 family build on a non-SVE CPU: set fallback blocksizes
+	// then quit.
+	if ( bli_armsve_cntx_init_nosve( cntx ) )
 		return;
-	#endif
 
 	blksz_t blkszs[ BLIS_NUM_BLKSZS ];
 
