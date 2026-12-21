@@ -12,6 +12,9 @@ if(BLIS_CONFIG STREQUAL "auto")
         )
     endif()
     set(BLIS_CONFIG "${_auto_cfg}" CACHE STRING "resolved" FORCE)
+    # A parent project may set BLIS_CONFIG as a normal variable, which keeps
+    # shadowing the cache entry (CMP0126); resolve it here as well.
+    set(BLIS_CONFIG "${_auto_cfg}")
 endif()
 
 blis_registry_expand("${BLIS_CONFIG}" _cands _k)
