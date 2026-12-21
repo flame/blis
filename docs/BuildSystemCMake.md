@@ -1,6 +1,6 @@
 # Building BLIS with CMake
 
-BLIS can be built with CMake (≥ 3.20) instead of `configure` + `make`. The
+BLIS can be built with CMake (≥ 3.25) instead of `configure` + `make`. The
 CMake build ports the full feature surface: configuration families with
 hardware auto-detection, per-kernel-set ISA compilation, threading models
 (single/pthreads/OpenMP/HPX), BLAS and CBLAS compatibility layers, addons,
@@ -30,7 +30,96 @@ and `blis.pc`.
 
 The auto-detected config caches, so a second configure in the same build
 dir does not detect again. Change it with `-DBLIS_CONFIG=<name>` or a
-new build dir.
+new build dir. When a parent project sets `BLIS_CONFIG=auto` as a normal
+variable, that variable hides the cached result, so detection runs at every
+configure.
+
+## Using BLIS from another CMake project
+
+An installed BLIS is a CMake package:
+
+```cmake
+find_package(blis REQUIRED)
+target_link_libraries(app PRIVATE blis::blis)
+```
+
+A parent project can also build BLIS from source with `add_subdirectory` or
+FetchContent. The targets and header paths are the same as for an install,
+so the consumer code does not change:
+
+```cmake
+include(FetchContent)
+set(BLIS_CONFIG auto)              # any BLIS option, before MakeAvailable
+FetchContent_Declare(blis
+    GIT_REPOSITORY https://github.com/flame/blis.git
+    GIT_TAG        <tag or commit>
+    OVERRIDE_FIND_PACKAGE)         # optional: find_package(blis) gets this build
+FetchContent_MakeAvailable(blis)
+target_link_libraries(app PRIVATE blis::blis)
+```
+
+- `blis::blis` is the shared library when one is built, otherwise the static
+  one. With both, `blis::blis-static` is the static library. Both
+  `#include "blis.h"` and `#include <blis/blis.h>` work, from an install and
+  from a build tree; `cblas.h` likewise with `BLIS_ENABLE_CBLAS=ON`.
+- With `OVERRIDE_FIND_PACKAGE` (or `FIND_PACKAGE_ARGS`), `find_package(blis)`
+  in the parent gets the FetchContent build. It sets the same variables as
+  for an install, defines the plugin helper functions (see
+  docs/PluginHowTo.md), and checks a requested version as an install does
+  (same major version).
+- As a subproject, BLIS builds one library: shared if `BUILD_SHARED_LIBS` is
+  on, static otherwise. BLIS reads `BUILD_SHARED_LIBS` at every configure, so
+  changing it in an existing build dir switches the library. To choose
+  yourself, set `BLIS_ENABLE_STATIC` or `BLIS_ENABLE_SHARED`, or both, before
+  adding BLIS. A value you set wins; one you leave unset is the opposite of
+  the other, so set both to `ON` for both libraries. In a subproject these two
+  are cache entries only if you make them so. The objects are always
+  position-independent, so the static library can go into a shared one.
+- Everything else BLIS adds to a standalone build is off by default in a
+  subproject. These options default to `ON` only when BLIS is the top-level
+  project:
+
+  | Option | Effect |
+  |--------|--------|
+  | `BLIS_INSTALL` | Install rules for the libraries, headers, `blis.pc`, `share/blis` and the CMake package |
+  | `BLIS_BUILD_TESTING` | Build the testsuite and BLAS test drivers and register them with CTest. At top level, `BUILD_TESTING` must be `ON` too |
+  | `BLIS_MAKE_TARGETS` | The make-compatible targets (`check`, `cleanlib`, `showconfig`, `uninstall`, ...) |
+
+  With these defaults, every target BLIS defines in a parent project starts
+  with `blis_`. The opt-in parts add their own names: `BLIS_BUILD_TESTING`
+  adds `test_libblis.x`, the `?blat?.x` drivers and `blastest-bin`,
+  `BLIS_MAKE_TARGETS` adds the make target names (`check`, `libs`, ...), and
+  `BLIS_BUILD_EXAMPLES` adds `example-*`. For `ctest` in the parent's build
+  dir to see the BLIS tests, the parent calls `enable_testing()` or
+  `include(CTest)` itself.
+- Turn `BLIS_INSTALL` on if the parent installs programs linked to a shared
+  BLIS (they need `libblis` at run time), or if it exports targets that link
+  BLIS: without it, CMake stops with "requires target blis_static that is not
+  in any export set".
+- With `BLIS_INSTALL=ON`, BLIS installs under the parent's
+  `CMAKE_INSTALL_PREFIX` with its own layout. The libraries go to `lib/`
+  (`BLIS_INSTALL_LAYOUT=make`), whatever `CMAKE_INSTALL_LIBDIR` the parent's
+  GNUInstallDirs picks, unless `CMAKE_INSTALL_LIBDIR` comes from the command
+  line or `BLIS_INSTALL_LAYOUT=gnu` is set. The install components have
+  generic names: `headers`, `helper-headers`, `libs`, `lib-symlinks`, `share`
+  and `cmake-package`. A parent that installs by component gets the BLIS
+  files under those names.
+- As a subproject, BLIS takes the toolchain from the parent: it ignores the
+  `AR`, `RANLIB`, `PYTHON` and `LIBPTHREAD` environment variables, which a
+  top-level build reads at the first configure. It still reads `LDFLAGS` from
+  the environment at every configure, as a top-level build does, and still
+  writes `CC` and `CXX` from the environment into `config.mk` (they do not
+  change the compiler). The parent's `CMAKE_C_FLAGS` apply to BLIS.
+- Known issue, Windows: with both libraries built, the generated `blis.h`
+  defines `BLIS_ENABLE_SHARED`, so for every program that includes it the
+  BLIS API is declared `__declspec(dllimport)`. A program linked to
+  `blis::blis-static` then refers to DLL import symbols (`__imp_...`), which
+  the static library does not define; depending on the linker, the link warns
+  or fails. Build only the static library, or define `BLIS_EXPORT` as empty
+  for that program (`target_compile_definitions(app PRIVATE BLIS_EXPORT=)`):
+  the header keeps a `BLIS_EXPORT` that is already defined.
+- `ci/do_cmake_consumer.sh` builds `ci/cmake-consumer`, a parent project that
+  uses each of these ways, and checks the points above.
 
 ## Option mapping (`configure` → CMake)
 
@@ -45,8 +134,8 @@ new build dir.
 | | `blis.pc`, `config.mk`, `uninstall-old`, and Darwin install name all use this dir.
 | `--sharedir`                 | `BLIS_INSTALL_SHAREDIR`           | empty   |
 | `make install` layout        | `BLIS_INSTALL_LAYOUT={make,gnu}`  | `make`  |
-| `--enable/disable-static`    | `BLIS_ENABLE_STATIC`              | `ON`    |
-| `--enable/disable-shared`    | `BLIS_ENABLE_SHARED`              | `ON`    |
+| `--enable/disable-static`    | `BLIS_ENABLE_STATIC`              | `ON` (subproject: see above) |
+| `--enable/disable-shared`    | `BLIS_ENABLE_SHARED`              | `ON` (subproject: see above) |
 | `-e {public,all}`            | `BLIS_EXPORT_SHARED`              | `public`|
 | `--enable/disable-rpath`     | `BLIS_DARWIN_RPATH` (macOS)       | `OFF`   |
 | `--int-size={32,64}`         | `BLIS_INT_SIZE`                   | `auto`  |
@@ -159,7 +248,9 @@ Notes on deliberate differences from the make build:
 ## Make targets as CMake targets
 
 Each make target name is also a CMake target. Build it with
-`cmake --build DIR --target NAME`.
+`cmake --build DIR --target NAME`. These targets, plus `symbols` and
+`changelog`, exist when `BLIS_MAKE_TARGETS` is on, the default for a top-level
+build; the install and uninstall ones also need `BLIS_INSTALL`.
 
 | make targets | CMake behavior |
 |--------------|----------------|
@@ -180,10 +271,12 @@ Known differences from make:
 
 - `cleanblistest` keeps the ctest `Testing/` directory, where the test output is.
 - `cleanlib` also removes the soname links of the shared library.
-- After `distclean`, the next build runs the configure step again. Make needs
-  a manual `./configure`.
-- If `BUILD_TESTING` is `OFF` or blastest is off, the test targets stop
-  with an error that names the missing target.
+- After `distclean`, the next build runs the configure step again (of the
+  parent project, when BLIS is a subproject). Make needs a manual
+  `./configure`.
+- If the tests are off (`BUILD_TESTING` or `BLIS_BUILD_TESTING` is `OFF`) or
+  blastest is off, the test targets stop with an error that names the missing
+  target.
 - With Ninja, `cmake --build DIR --target help` lists only the top-level
   targets. `ninja -C DIR -t targets all` lists all names. All names build
   with `--target`.

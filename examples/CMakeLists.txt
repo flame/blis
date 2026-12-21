@@ -2,7 +2,7 @@
 #   cmake -S <src>/examples -B <build> -DCMAKE_PREFIX_PATH=<blis prefix>
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    cmake_minimum_required(VERSION 3.20...4.4)
+    cmake_minimum_required(VERSION 3.25...4.4)
     project(blis-examples C)
     find_package(blis REQUIRED)
     set(_blis_lib blis::blis)

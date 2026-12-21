@@ -4,7 +4,7 @@
 #   input.operations live.
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    cmake_minimum_required(VERSION 3.20...4.4)
+    cmake_minimum_required(VERSION 3.25...4.4)
     project(blis-testsuite C)
     find_package(blis REQUIRED)
     set(_blis_lib blis::blis)

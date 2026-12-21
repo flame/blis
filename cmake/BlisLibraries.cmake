@@ -209,6 +209,24 @@ if(BLIS_ENABLE_SHARED)
     target_include_directories(blis_shared INTERFACE ${_blis_iface_incdirs})
 endif()
 
+# Consumer names, the same in the build tree (add_subdirectory, FetchContent)
+# as in the installed package: blis::blis is the shared library when one is
+# built, else the static one; blis::blis-static is the static library built
+# next to a shared one.
+if(BLIS_ENABLE_SHARED)
+    set_target_properties(blis_shared PROPERTIES EXPORT_NAME blis)
+    add_library(blis::blis ALIAS blis_shared)
+endif()
+if(BLIS_ENABLE_STATIC)
+    if(BLIS_ENABLE_SHARED)
+        set(_blis_static_export_name blis-static)
+    else()
+        set(_blis_static_export_name blis)
+    endif()
+    set_target_properties(blis_static PROPERTIES EXPORT_NAME ${_blis_static_export_name})
+    add_library(blis::${_blis_static_export_name} ALIAS blis_static)
+endif()
+
 # In-tree consumers (testsuite, blastest, examples): link static when
 # available; on Windows the make build uses the dll regardless.
 if(BLIS_ENABLE_STATIC AND NOT (WIN32 AND BLIS_ENABLE_SHARED))
