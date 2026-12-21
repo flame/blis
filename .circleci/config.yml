@@ -567,6 +567,21 @@ jobs:
                   cmd /c _step.cmd
                   exit $LASTEXITCODE
 
+            # No DLL dir on PATH here: each blastest test puts the shared
+            # library's dir on PATH itself.
+            - run:
+                name: Test (BLAS drivers)
+                command: |
+                  $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+                  if (-not $vs) { Write-Error "No Visual Studio found"; exit 1 }
+                  @"
+                  @echo off
+                  call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
+                  ctest --test-dir _build -L blastest --output-on-failure || exit /b 1
+                  "@ | Set-Content -Path _step.cmd -Encoding ascii
+                  cmd /c _step.cmd
+                  exit $LASTEXITCODE
+
       - when:
           condition: << parameters.package >>
           steps:

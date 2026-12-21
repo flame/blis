@@ -12,6 +12,20 @@ else()
     set(_blis_launcher "")
 endif()
 
+# On Windows a test program linked to the shared library finds the DLL only
+# through PATH: put the library's dir first (a parent project may move it with
+# CMAKE_RUNTIME_OUTPUT_DIRECTORY). ENVIRONMENT is a list, so the ';' separators
+# in PATH are escaped; unescaped, they would drop every entry after the first.
+function(_blis_test_dll_path test)
+    if(WIN32)
+        string(REPLACE ";" "\\;" _blis_path "$ENV{PATH}")
+        set_tests_properties(
+            ${test}
+            PROPERTIES ENVIRONMENT "PATH=$<TARGET_FILE_DIR:${BLIS_LINK_TARGET}>\;${_blis_path}"
+        )
+    endif()
+endfunction()
+
 function(blis_register_testsuite_tests)
     set(_variants
         "full:testsuite/input.general:testsuite/input.operations"
@@ -33,13 +47,7 @@ function(blis_register_testsuite_tests)
                 -DWORK_DIR=${PROJECT_BINARY_DIR} -P ${BLIS_SOURCE_DIR}/cmake/BlisRunTest.cmake
         )
         set_tests_properties(blis-test-${name} PROPERTIES LABELS "${name}")
-        if(WIN32)
-            # The testsuite links the shared library on Windows; add its dir to PATH.
-            # Escape the ';' separators in PATH: ENVIRONMENT is a list, so an
-            # unescaped ';' would split PATH and drop every entry after the first.
-            string(REPLACE ";" "\\;" _blis_path "$ENV{PATH}")
-            set_tests_properties(blis-test-${name} PROPERTIES ENVIRONMENT "PATH=${PROJECT_BINARY_DIR}/lib\;${_blis_path}")
-        endif()
+        _blis_test_dll_path(blis-test-${name})
     endforeach()
 endfunction()
 
@@ -54,10 +62,11 @@ function(blis_register_blastest_tests)
                 NAME blastest-${drv}
                 COMMAND
                     ${CMAKE_COMMAND} "-DEXE=${_exe}" "-DLAUNCHER=${_blis_launcher}"
-                    -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l}
-                    -DSCRATCH=${_scratch} -P ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
+                    -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l} -DSCRATCH=${_scratch} -P
+                    ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
             )
             set_tests_properties(blastest-${drv} PROPERTIES LABELS "blastest")
+            _blis_test_dll_path(blastest-${drv})
         endforeach()
     endforeach()
 endfunction()

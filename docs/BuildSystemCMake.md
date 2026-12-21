@@ -75,6 +75,14 @@ target_link_libraries(app PRIVATE blis::blis)
   the other, so set both to `ON` for both libraries. In a subproject these two
   are cache entries only if you make them so. The objects are always
   position-independent, so the static library can go into a shared one.
+- The libraries go to `lib/` in the BLIS build dir, the Windows import
+  library included, and the examples to `examples/<oapi|tapi>/`. In a
+  subproject, a parent's `CMAKE_ARCHIVE_OUTPUT_DIRECTORY`,
+  `CMAKE_LIBRARY_OUTPUT_DIRECTORY` and `CMAKE_RUNTIME_OUTPUT_DIRECTORY` win,
+  each for its own kind of file, so on Windows the DLL and the examples can
+  sit next to the parent's programs. A top-level build always uses BLIS's own
+  dirs. On Windows, each BLIS test (testsuite and BLAS drivers) puts the
+  shared library's dir on its own `PATH`.
 - Everything else BLIS adds to a standalone build is off by default in a
   subproject. These options default to `ON` only when BLIS is the top-level
   project:
@@ -241,7 +249,9 @@ Notes on deliberate differences from the make build:
 - A non-empty `TESTSUITE_WRAPPER` in the environment of ctest replaces
   `CMAKE_CROSSCOMPILING_EMULATOR`. Each test has one launcher.
 - With `BLIS_IS_MSVC` (cl, clang-cl or clang targeting windows-msvc) the
-  DLL is `libblis.<major>.dll` and its import library is `libblis.lib`.
+  DLL is `libblis.<major>.dll` and its import library is `libblis.lib`,
+  both in `lib/`, as with make. With MinGW, too, the import library goes
+  to `lib/`.
   The static library is `libblis_static.lib` when the shared library also
   builds, and `libblis.lib` in a static-only build.
 

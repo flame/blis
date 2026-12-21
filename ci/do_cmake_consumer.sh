@@ -135,11 +135,17 @@ for f in include/blis/blis.h include/blis/cblas.h include/blis.h lib/cmake/blis/
 done
 "$WORK/sub-shared-prefix/bin/consumer"
 
-step "subdirectory: both libraries, blis::blis-static"
+step "subdirectory: both libraries, blis::blis-static, the parent's output dirs, examples"
 configure sub-both -DBLIS_CONSUMER_MODE=subdirectory -DBLIS_ENABLE_STATIC=ON -DBLIS_ENABLE_SHARED=ON \
-    "-DBLIS_CONSUMER_EXPECT=blis_shared;blis_static" -DBLIS_CONSUMER_STATIC_EXE=ON
+    "-DBLIS_CONSUMER_EXPECT=blis_shared;blis_static" -DBLIS_CONSUMER_STATIC_EXE=ON -DBLIS_CONSUMER_OUTPUT_DIRS=ON \
+    -DBLIS_BUILD_EXAMPLES=ON
 build_and_run sub-both
-expect_libs sub-both yes yes
+expect_libs sub-both yes yes "$WORK/sub-both/lib"
+[ -x "$WORK/sub-both/bin/consumer" ] || fail "sub-both: no consumer in the parent's bin dir"
+# The examples follow the parent's runtime dir, where a shared BLIS also goes.
+compgen -G "$WORK/sub-both/bin/example-oapi-*" > /dev/null || fail "sub-both: no examples in the parent's bin dir"
+[ -z "$(find "$WORK/sub-both/blis" -type f -name 'example-*' -print -quit)" ] \
+    || fail "sub-both: examples built outside the parent's bin dir"
 
 step "subdirectory: BLIS_BUILD_TESTING=ON runs the BLIS tests, BLIS_MAKE_TARGETS=ON, distclean"
 configure sub-tests -DBLIS_CONSUMER_MODE=subdirectory -DBLIS_BUILD_TESTING=ON -DBLIS_MAKE_TARGETS=ON \
