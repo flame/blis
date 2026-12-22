@@ -115,6 +115,21 @@ else()
     set(BLIS_AOCC_OT_3_0_0 no)
 endif()
 
+# The macOS SDK flag for a direct compiler call. CMake adds CMAKE_OSX_SYSROOT
+# to the commands it generates; CMake 3.x also resolves the compiler to the
+# toolchain's own clang, which does not find the SDK headers without it.
+function(_blis_osx_sysroot_flags out_var)
+    set(_f "")
+    if(APPLE AND IS_DIRECTORY "${CMAKE_OSX_SYSROOT}")
+        if(DEFINED CMAKE_C_SYSROOT_FLAG)
+            set(_f ${CMAKE_C_SYSROOT_FLAG} "${CMAKE_OSX_SYSROOT}")
+        else()
+            set(_f -isysroot "${CMAKE_OSX_SYSROOT}")
+        endif()
+    endif()
+    set(${out_var} "${_f}" PARENT_SCOPE)
+endfunction()
+
 # Toolchain-flag list for probe compiles, so a cross probe tests the target.
 function(_blis_toolchain_flags out_var)
     set(_tc "")
@@ -126,6 +141,8 @@ function(_blis_toolchain_flags out_var)
     endif()
     string(APPEND _tc " ${CMAKE_C_FLAGS}")
     separate_arguments(_tf NATIVE_COMMAND "${_tc}")
+    _blis_osx_sysroot_flags(_osx)
+    list(APPEND _tf ${_osx})
     set(${out_var} "${_tf}" PARENT_SCOPE)
 endfunction()
 

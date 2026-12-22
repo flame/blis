@@ -69,7 +69,7 @@ foreach(_v fast md salt)
 endforeach()
 
 # blastest-run: the 12 drivers; run-<drv>: one driver (Makefile run-$(1)).
-_blis_target(blastest-f2c f2c)
+_blis_target(blastest-f2c blis_f2c)
 _blis_target(blastest-run blastest-bin ${_ctest} -L "^blastest$")
 _blis_target(testblas blastest-run)
 _blis_target(checkblas blastest-run)
@@ -126,8 +126,8 @@ _blis_target(cleanblastestdir "")
 _blis_target(cleanblistestdir "")
 
 set(_blat_files "")
-if(TARGET f2c)
-    list(APPEND _blat_files "$<TARGET_FILE_DIR:f2c>/$<TARGET_FILE_NAME:f2c>")
+if(TARGET blis_f2c)
+    list(APPEND _blat_files "$<TARGET_FILE_DIR:blis_f2c>/$<TARGET_FILE_NAME:blis_f2c>")
 endif()
 foreach(_p s d c z)
     foreach(_l 1 2 3)
@@ -177,5 +177,5 @@ _blis_target(distclean "cleanmk;cleanh;cleanlib;cleantest"
   ${_rm} "${PROJECT_BINARY_DIR}/bli_config.h" "${PROJECT_BINARY_DIR}/bli_addon.h"
          "${PROJECT_BINARY_DIR}/make-share/config.mk" "${PROJECT_BINARY_DIR}/blis.pc"
   COMMAND "${CMAKE_COMMAND}" -E rm -rf "${PROJECT_BINARY_DIR}/lib" "${PROJECT_BINARY_DIR}/include"
-  COMMAND "${CMAKE_COMMAND}" -E touch "${PROJECT_BINARY_DIR}/CMakeCache.txt")
+  COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_BINARY_DIR}/CMakeCache.txt")
 # gersemi: on

@@ -192,56 +192,58 @@ set(anchor "@anchor@")
 configure_file("${BLIS_SOURCE_DIR}/build/config.mk.in" "${_mkdir}/config.mk" @ONLY)
 unset(anchor)
 
-# --- install share/blis (Makefile: install-share) ---
-set(_share "${BLIS_SHAREDIR}/blis")
-set(_src "${BLIS_SOURCE_DIR}")
-install(
-    FILES
-        "${_src}/common.mk"
-        "${_src}/config_registry"
-        "${_src}/build/flatten-headers.py"
-        "${_src}/build/gen-make-frags/fragment.mk"
-        "${_src}/build/gen-make-frags/ignore_list"
-        "${_src}/build/gen-make-frags/special_list"
-        "${_src}/build/gen-make-frags/suffix_list"
-        "${_src}/build/detect/iset/avx.s"
-        "${_src}/build/detect/iset/avx512dq.s"
-        "${_src}/build/detect/iset/avx512f.s"
-        "${_src}/build/detect/iset/fma3.s"
-        "${_src}/build/detect/iset/fma4.s"
-    DESTINATION ${_share}
-    COMPONENT share
-)
-install(
-    PROGRAMS "${_src}/build/gen-make-frags/gen-make-frag.sh" "${_src}/build/mirror-tree.sh"
-    DESTINATION ${_share}
-    COMPONENT share
-)
-install(PROGRAMS "${_src}/configure" DESTINATION ${_share} RENAME configure-plugin COMPONENT share)
-install(
-    FILES
-        "${_src}/build/plugin/bli_plugin_init_ref.c"
-        "${_src}/build/plugin/bli_plugin_init_zen3.c"
-        "${_src}/build/plugin/bli_plugin_register.c"
-        "${_src}/build/plugin/my_kernel_1_ref.c"
-        "${_src}/build/plugin/my_kernel_2_ref.c"
-        "${_src}/build/plugin/my_kernel_1_zen3.c"
-        "${_src}/build/plugin/bli_plugin.h.in"
-        "${_src}/build/plugin/config.mk.in"
-        "${_src}/build/plugin/Makefile"
-    DESTINATION ${_share}/plugin
-    COMPONENT share
-)
-# Like the Makefile loop, skip a config that lacks one of the two files.
-foreach(c ${_fc})
-    foreach(f make_defs.mk bli_kernel_defs_${c}.h)
-        if(EXISTS "${_src}/config/${c}/${f}")
-            install(FILES "${_src}/config/${c}/${f}" DESTINATION ${_share}/config/${c} COMPONENT share)
-        endif()
+if(BLIS_INSTALL)
+    # --- install share/blis (Makefile: install-share) ---
+    set(_share "${BLIS_SHAREDIR}/blis")
+    set(_src "${BLIS_SOURCE_DIR}")
+    install(
+        FILES
+            "${_src}/common.mk"
+            "${_src}/config_registry"
+            "${_src}/build/flatten-headers.py"
+            "${_src}/build/gen-make-frags/fragment.mk"
+            "${_src}/build/gen-make-frags/ignore_list"
+            "${_src}/build/gen-make-frags/special_list"
+            "${_src}/build/gen-make-frags/suffix_list"
+            "${_src}/build/detect/iset/avx.s"
+            "${_src}/build/detect/iset/avx512dq.s"
+            "${_src}/build/detect/iset/avx512f.s"
+            "${_src}/build/detect/iset/fma3.s"
+            "${_src}/build/detect/iset/fma4.s"
+        DESTINATION ${_share}
+        COMPONENT share
+    )
+    install(
+        PROGRAMS "${_src}/build/gen-make-frags/gen-make-frag.sh" "${_src}/build/mirror-tree.sh"
+        DESTINATION ${_share}
+        COMPONENT share
+    )
+    install(PROGRAMS "${_src}/configure" DESTINATION ${_share} RENAME configure-plugin COMPONENT share)
+    install(
+        FILES
+            "${_src}/build/plugin/bli_plugin_init_ref.c"
+            "${_src}/build/plugin/bli_plugin_init_zen3.c"
+            "${_src}/build/plugin/bli_plugin_register.c"
+            "${_src}/build/plugin/my_kernel_1_ref.c"
+            "${_src}/build/plugin/my_kernel_2_ref.c"
+            "${_src}/build/plugin/my_kernel_1_zen3.c"
+            "${_src}/build/plugin/bli_plugin.h.in"
+            "${_src}/build/plugin/config.mk.in"
+            "${_src}/build/plugin/Makefile"
+        DESTINATION ${_share}/plugin
+        COMPONENT share
+    )
+    # Like the Makefile loop, skip a config that lacks one of the two files.
+    foreach(c ${_fc})
+        foreach(f make_defs.mk bli_kernel_defs_${c}.h)
+            if(EXISTS "${_src}/config/${c}/${f}")
+                install(FILES "${_src}/config/${c}/${f}" DESTINATION ${_share}/config/${c} COMPONENT share)
+            endif()
+        endforeach()
     endforeach()
-endforeach()
 
-_blis_install_staged("${_mkdir}/config.mk" "config.mk" "${_share}")
+    _blis_install_staged("${_mkdir}/config.mk" "config.mk" "${_share}")
+endif()
 
 # --- showconfig (Makefile: showconfig) ---
 set(_showconfig "")
@@ -269,4 +271,6 @@ _blis_row("build static library?" "${mk_enable_static}")
 _blis_row("build shared library?" "${mk_enable_shared}")
 _blis_row("ARG_MAX hack enabled?" "${enable_arg_max_hack}")
 file(WRITE "${PROJECT_BINARY_DIR}/showconfig.txt" "${_showconfig}")
-add_custom_target(showconfig COMMAND "${CMAKE_COMMAND}" -E cat "${PROJECT_BINARY_DIR}/showconfig.txt" VERBATIM)
+if(BLIS_MAKE_TARGETS)
+    add_custom_target(showconfig COMMAND "${CMAKE_COMMAND}" -E cat "${PROJECT_BINARY_DIR}/showconfig.txt" VERBATIM)
+endif()

@@ -27,6 +27,9 @@ case "$1" in
         cmake --build _build -j 4
         ;;
     test)
+        # The BLAS drivers run first, before the DLL dir goes on PATH: each test
+        # puts the shared library's dir on PATH itself.
+        ctest --test-dir _build -L blastest --output-on-failure
         # The testsuite needs the DLL (shared builds) on PATH.
         export PATH=$PWD/_build/lib:$PATH
         cd _build
