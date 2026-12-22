@@ -279,6 +279,7 @@ typedef struct test_ops_s
 
 	// level-3
 	test_op_t gemm;
+	test_op_t gemmsup_pack;
 	test_op_t gemmt;
 	test_op_t hemm;
 	test_op_t herk;
@@ -560,6 +561,7 @@ char libblis_test_proj_dtchar_to_precchar( char dt_char );
 
 // Level-3
 #include "test_gemm.h"
+#include "test_gemmsup_pack.h"
 #include "test_gemmt.h"
 #include "test_hemm.h"
 #include "test_herk.h"
