@@ -14,14 +14,12 @@ endif()
 
 # On Windows a test program linked to the shared library finds the DLL only
 # through PATH: put the library's dir first (a parent project may move it with
-# CMAKE_RUNTIME_OUTPUT_DIRECTORY). ENVIRONMENT is a list, so the ';' separators
-# in PATH are escaped; unescaped, they would drop every entry after the first.
+# CMAKE_RUNTIME_OUTPUT_DIRECTORY). The rest of PATH is ctest's own.
 function(_blis_test_dll_path test)
     if(WIN32)
-        string(REPLACE ";" "\\;" _blis_path "$ENV{PATH}")
         set_tests_properties(
             ${test}
-            PROPERTIES ENVIRONMENT "PATH=$<TARGET_FILE_DIR:${BLIS_LINK_TARGET}>\;${_blis_path}"
+            PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:${BLIS_LINK_TARGET}>"
         )
     endif()
 endfunction()
@@ -52,6 +50,13 @@ function(blis_register_testsuite_tests)
 endfunction()
 
 function(blis_register_blastest_tests)
+    # The error-exit tests need the driver's xerbla_ to replace the library's.
+    # Calls inside a Windows DLL always reach the DLL's own xerbla_, so drivers
+    # linked to it skip those tests.
+    set(_no_error_exits "")
+    if(WIN32 AND BLIS_LINK_TARGET STREQUAL "blis_shared")
+        set(_no_error_exits "-DNO_ERROR_EXITS=ON")
+    endif()
     foreach(p s d c z)
         foreach(l 1 2 3)
             set(drv "${p}blat${l}")
@@ -62,8 +67,8 @@ function(blis_register_blastest_tests)
                 NAME blastest-${drv}
                 COMMAND
                     ${CMAKE_COMMAND} "-DEXE=${_exe}" "-DLAUNCHER=${_blis_launcher}"
-                    -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l} -DSCRATCH=${_scratch} -P
-                    ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
+                    -DINPUT=${BLIS_SOURCE_DIR}/blastest/input/${drv}.in -DLEVEL=${l} -DSCRATCH=${_scratch}
+                    ${_no_error_exits} -P ${BLIS_SOURCE_DIR}/cmake/BlisRunBlastest.cmake
             )
             set_tests_properties(blastest-${drv} PROPERTIES LABELS "blastest")
             _blis_test_dll_path(blastest-${drv})

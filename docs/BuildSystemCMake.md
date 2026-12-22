@@ -82,7 +82,7 @@ target_link_libraries(app PRIVATE blis::blis)
   each for its own kind of file, so on Windows the DLL and the examples can
   sit next to the parent's programs. A top-level build always uses BLIS's own
   dirs. On Windows, each BLIS test (testsuite and BLAS drivers) puts the
-  shared library's dir on its own `PATH`.
+  shared library's dir first on its own `PATH`.
 - Everything else BLIS adds to a standalone build is off by default in a
   subproject. These options default to `ON` only when BLIS is the top-level
   project:
@@ -254,6 +254,11 @@ Notes on deliberate differences from the make build:
   to `lib/`.
   The static library is `libblis_static.lib` when the shared library also
   builds, and `libblis.lib` in a static-only build.
+- On Windows, when the tests link the shared library (whenever it is
+  built), the level-2 and level-3 BLAS drivers skip their error-exit tests.
+  These tests need the driver's own `xerbla_` to replace the library's, and
+  calls inside a DLL always reach the DLL's own `xerbla_`. A static-only
+  build runs them.
 
 ## Make targets as CMake targets
 
