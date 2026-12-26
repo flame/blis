@@ -68,7 +68,12 @@ void bli_cgemm_armsve_asm_2vx10_unindexed
   uint64_t cs_c   = cs_c0;
   uint64_t info   = 0;
 
-  GEMM_UKR_SETUP_CT_ANY( c, m, 10, false );
+  // The code for general storage indexes the rows of C with 32-bit offsets
+  // (of twice the row stride).
+  // Use a temporary microtile if they could overflow, and for edge cases.
+  GEMM_UKR_SETUP_CT_PRE( c, m, 10, false, 1 );
+  const bool _use_ct = n != 10 || ( rs_c != 1 && rs_c > UINT32_MAX / ( 2 * m ) );
+  GEMM_UKR_SETUP_CT_POST( c );
 
   __asm__ volatile (
 " whilelo         p0.s, xzr, %12                  \n\t"
