@@ -228,50 +228,30 @@ void bli_l3_thread_decorator_thread_check
 	if ( bli_thrcomm_thread_impl( gl_comm ) != BLIS_OPENMP)
 		return;
 
-	dim_t n_threads_real = omp_get_num_threads();
-	dim_t n_threads      = bli_thrcomm_num_threads( gl_comm );
-	dim_t tid            = omp_get_thread_num();
+	const dim_t nt_real = omp_get_num_threads();
+	const dim_t nt      = bli_thrcomm_num_threads( gl_comm );
 
-	// Check if the number of OpenMP threads created within this parallel
-	// region is different from the number of threads that were requested
-	// of BLIS. This inequality may trigger when, for example, the
-	// following conditions are satisfied:
-	// - an application is executing an OpenMP parallel region in which
-	//   BLIS is invoked,
-	// - BLIS is configured for multithreading via OpenMP,
-	// - OMP_NUM_THREADS = t > 1,
-	// - the number of threads requested of BLIS (regardless of method)
-	//   is p <= t,
-	// - OpenMP nesting is disabled.
-	// In this situation, the application spawns t threads. Each application
-	// thread calls gemm (for example). Each gemm will attempt to spawn p
-	// threads via OpenMP. However, since nesting is disabled, the OpenMP
-	// implementation finds that t >= p threads are already spawned, and
-	// thus it doesn't spawn *any* additional threads for each gemm.
-	if ( n_threads_real != n_threads )
+	// OpenMP may create a smaller team, e.g. because of OMP_THREAD_LIMIT
+	// or because nested parallelism is disabled.
+	if ( nt_real != nt )
 	{
-		// If the number of threads active in the current region is not
-		// equal to the number requested of BLIS, we then only continue
-		// if the number of threads in the current region is 1. If, for
-		// example, BLIS requested 4 threads but only got 3, then we
-		// abort().
-		if ( n_threads_real != 1 )
-		{
-			bli_print_msg( "A different number of threads was "
-			               "created than was requested.",
-			               __FILE__, __LINE__ );
-			bli_abort();
-		}
-
-		if ( tid == 0 )
-		{
-			bli_thrcomm_init( BLIS_OPENMP, 1, gl_comm );
-			bli_rntm_set_num_threads_only( 1, rntm );
-			bli_rntm_set_ways_only( 1, 1, 1, 1, 1, rntm );
-		}
-
-		// Synchronize all threads and continue.
+		// All threads must read the original team size before one of them
+		// reinitializes the shared communicator.
 		_Pragma( "omp barrier" )
+		_Pragma( "omp single" )
+		{
+			// Use the requested row and column parallelism as weights.
+			// The new factors must account for every thread in the team.
+			dim_t m_ways = bli_rntm_ic_ways( rntm ) * bli_rntm_ir_ways( rntm );
+			dim_t n_ways = bli_rntm_jc_ways( rntm ) * bli_rntm_jr_ways( rntm );
+			dim_t ic, jc;
+			bli_thread_partition_2x2( nt_real, m_ways, n_ways, &ic, &jc );
+
+			bli_thrcomm_cleanup( gl_comm );
+			bli_thrcomm_init( BLIS_OPENMP, nt_real, gl_comm );
+			bli_rntm_set_num_threads_only( nt_real, rntm );
+			bli_rntm_set_ways_only( jc, 1, ic, 1, 1, rntm );
+		}
 	}
 
 #endif
