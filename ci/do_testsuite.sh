@@ -51,6 +51,12 @@ if [ "$TEST" = "FAST" -o "$TEST" = "ALL" ]; then
         export BLIS_THREAD_IMPL="$impl"
         ctest --no-tests=error -R '^blis-test-fast$' -V | tee output.testsuite
         mv output.testsuite output.testsuite.fast-$impl
+
+        if [ "$impl" = "openmp" ]; then
+            # Exercise a team smaller than requested but larger than one.
+            BLIS_IC_NT=4 OMP_THREAD_LIMIT=2 \
+                ctest --no-tests=error -R '^blastest-dblat3$' --output-on-failure
+        fi
     done
     export BLIS_THREAD_IMPL="single"
 fi
