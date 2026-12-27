@@ -66,8 +66,10 @@ void bli_cntx_init_zen4( cntx_t* cntx )
 	  BLIS_AXPYV_KER,  BLIS_DCOMPLEX, bli_zaxpyv_zen_int_5,
 
 	  // dotv
-	  BLIS_DOTV_KER,   BLIS_FLOAT,  bli_sdotv_zen_int10,
-	  BLIS_DOTV_KER,   BLIS_DOUBLE, bli_ddotv_zen_int10,
+	  BLIS_DOTV_KER,   BLIS_FLOAT,    bli_sdotv_zen_int10,
+	  BLIS_DOTV_KER,   BLIS_DOUBLE,   bli_ddotv_zen_int10,
+	  BLIS_DOTV_KER,   BLIS_SCOMPLEX, bli_cdotv_zen_int,
+	  BLIS_DOTV_KER,   BLIS_DCOMPLEX, bli_zdotv_zen_int,
 
 	  // dotxv
 	  BLIS_DOTXV_KER,  BLIS_FLOAT,  bli_sdotxv_zen_int,
