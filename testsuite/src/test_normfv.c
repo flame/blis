@@ -47,6 +47,14 @@ static thresh_t  thresh[BLIS_NUM_FP_TYPES] = { { 1e-04, 1e-05 },   // warn, pass
                                                { 1e-13, 1e-14 } }; // warn, pass for z
 
 // Local prototypes.
+static bool libblis_test_normfv_check_precision
+     (
+       test_params_t* params,
+       iface_t        iface,
+       num_t          datatype,
+       char           storage
+     );
+
 void libblis_test_normfv_deps
      (
        thread_data_t* tdata,
@@ -205,6 +213,15 @@ bool libblis_test_normfv_experiment
 	// Zero out performance and residual if input vector is empty.
 	libblis_test_check_empty_problem( &x, perf, resid );
 
+	// Check the configured accumulation precision outside the timed experiment.
+	if ( dt_real == BLIS_FLOAT &&
+	     !libblis_test_normfv_check_precision( params, iface, datatype,
+	                                          sc_str[0] ) )
+	{
+		// A mode mismatch is a failure even if the absolute error is small.
+		*resid = 1.0;
+	}
+
 	// Free the test objects.
 	bli_obj_free( &x );
 
@@ -280,3 +297,43 @@ void libblis_test_normfv_check
 	bli_getsc( norm, resid, &junk );
 }
 
+
+static bool libblis_test_normfv_check_precision
+     (
+       test_params_t* params,
+       iface_t        iface,
+       num_t          datatype,
+       char           storage
+     )
+{
+	const dim_t  m     = 257;
+	const double small = 0x1p-13;
+	obj_t        x, norm;
+	double       result, junk;
+
+	libblis_test_vobj_create( params, datatype, storage, m, &x );
+	bli_obj_scalar_init_detached( BLIS_FLOAT, &norm );
+
+	bli_setijv( 1.0, 0.0, 0, &x );
+	for ( dim_t i = 1; i < m; ++i )
+	{
+		if ( datatype == BLIS_FLOAT ) bli_setijv( small, 0.0, i, &x );
+		else                          bli_setijv( 0.0, small, i, &x );
+	}
+
+	// Each small square (2^-26) is lost when added to 1 in the scaled
+	// single-precision accumulation. Double accumulation retains all 256
+	// squares, so the rounded float norm differs from 1 by 16 ULPs.
+#ifdef BLIS_ENABLE_MIXED_PRECISION_NORM
+	const float expected = ( float )sqrt( 1.0 + ( m - 1 ) * small * small );
+#else
+	const float expected = 1.0F;
+#endif
+
+	libblis_test_normfv_impl( iface, &x, &norm );
+	bli_getsc( &norm, &result, &junk );
+	bli_obj_free( &x );
+
+	// Allow one float ULP near 1, irrespective of the usual norm threshold.
+	return fabs( result - expected ) <= FLT_EPSILON;
+}
