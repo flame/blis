@@ -47,7 +47,25 @@ typedef void (*FUNCPTR_T)
              void*  y, inc_t inc_y
      );
 
-static FUNCPTR_T GENARRAY2_ALL(ftypes,castv);
+// Keep object dispatch type-erased without incompatible function-pointer casts.
+#undef  GENTFUNC2
+#define GENTFUNC2( ctype_x, ctype_y, chx, chy, opname ) \
+\
+static void PASTEMAC(chx,chy,opname,_void) \
+     ( \
+             conj_t conjx, \
+             dim_t  n, \
+       const void*  x, inc_t incx, \
+             void*  y, inc_t incy  \
+     ) \
+{ \
+	PASTEMAC(chx,chy,opname)( conjx, n, x, incx, y, incy ); \
+}
+
+INSERT_GENTFUNC2_BASIC( castv )
+INSERT_GENTFUNC2_MIX_DP( castv )
+
+static FUNCPTR_T GENARRAY2_ALL(ftypes,castv_void);
 
 //
 // Define object-based interface.
@@ -107,10 +125,10 @@ void bli_castv
 \
 void PASTEMAC(chx,chy,opname) \
      ( \
-             conj_t conjx, \
-             dim_t  n, \
-       const void*  x, inc_t incx, \
-             void*  y, inc_t incy  \
+             conj_t   conjx, \
+             dim_t    n, \
+       const ctype_x* x, inc_t incx, \
+             ctype_y* y, inc_t incy  \
      ) \
 { \
 	const ctype_x* restrict x1 = x; \

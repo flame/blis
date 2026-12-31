@@ -148,6 +148,18 @@ if(BUILD_TESTING)
     include(BlisTesting)
     add_subdirectory(testsuite)
     blis_register_testsuite_tests()
+    # Check typed public signatures and the corresponding object dispatch.
+    add_executable(test_typed_cast test/test_typed_cast.c)
+    target_link_libraries(test_typed_cast PRIVATE ${BLIS_LINK_TARGET})
+    blis_in_tree_flags(test_typed_cast)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+        target_compile_options(test_typed_cast PRIVATE -Werror=incompatible-pointer-types)
+    endif()
+    add_test(NAME blis-typed-cast COMMAND test_typed_cast)
+    if(WIN32)
+        string(REPLACE ";" "\;" _blis_path "$ENV{PATH}")
+        set_tests_properties(blis-typed-cast PROPERTIES ENVIRONMENT "PATH=${PROJECT_BINARY_DIR}/lib\;${_blis_path}")
+    endif()
     # blastest drivers call lsame_/xerbla_, which may be omitted from the
     # library (lapack-compat mode): in that case those symbols must come from
     # a real LAPACK, so the bundled drivers cannot link. The drivers never
