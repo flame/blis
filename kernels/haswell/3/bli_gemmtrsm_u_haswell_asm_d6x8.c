@@ -108,7 +108,7 @@ void bli_sgemmtrsm_u_haswell_asm_6x16
 	mov(var(c11), r8) // load address of c11
 	mov(var(rs_c), r9) // load rs_c
 	lea(mem(, r9 , 4), r9) // rs_c *= sizeof(float)
-	mov(var(k_left)0, r10) // load cs_c
+	mov(var(cs_c), r10) // load cs_c
 	lea(mem(, r10, 4), r10) // cs_c *= sizeof(float)
 
 
@@ -904,7 +904,7 @@ void bli_dgemmtrsm_u_haswell_asm_6x8
 	mov(var(c11), r8) // load address of c11
 	mov(var(rs_c), r9) // load rs_c
 	lea(mem(, r9 , 8), r9) // rs_c *= sizeof(double)
-	mov(var(k_left)0, r10) // load cs_c
+	mov(var(cs_c), r10) // load cs_c
 	lea(mem(, r10, 8), r10) // cs_c *= sizeof(double)
 
 
