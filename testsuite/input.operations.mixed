@@ -297,6 +297,9 @@
 -1 -1 -1 #   dimensions: m n k
 nn       #   parameters: transa transb
 
+1        # gemmsup (w/ packing of A and/or B)
+-1 -3 -2 #   dimensions: m n k
+
 1        # gemmt
 -1 -1    #   dimensions: m k
 ?nn      #   parameters: uploc transa transb

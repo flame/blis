@@ -313,11 +313,11 @@ void bli_gemmsup_ref_var1n
 			// matrix A.
 			const char* a_pc_use = a_use;
 
-			// We don't need to embed the panel stride of A within the auxinfo_t
-			// object because this variant iterates through A in the jr loop,
-			// which occurs here, within the macrokernel, not within the
-			// millikernel.
-			//bli_auxinfo_set_ps_a( ps_a_use, &aux );
+			// Embed the panel stride of A within the auxinfo_t object. This
+			// variant iterates through A in the jr loop, which occurs here,
+			// within the macrokernel, but the millikernel may still need the
+			// panel stride if the last jr iteration is extended beyond MR.
+			bli_auxinfo_set_ps_a( ps_a_use, &aux );
 
 			// Compute the IC loop thread range for the current thread.
 			dim_t ic_start, ic_end;
@@ -715,11 +715,11 @@ void bli_gemmsup_ref_var2m
 			// matrix B.
 			char* b_pc_use = b_use;
 
-			// We don't need to embed the panel stride of B within the auxinfo_t
-			// object because this variant iterates through B in the jr loop,
-			// which occurs here, within the macrokernel, not within the
-			// millikernel.
-			//bli_auxinfo_set_ps_b( ps_b_use, &aux );
+			// Embed the panel stride of B within the auxinfo_t object. This
+			// variant iterates through B in the jr loop, which occurs here,
+			// within the macrokernel, but the millikernel may still need the
+			// panel stride if the last jr iteration is extended beyond NR.
+			bli_auxinfo_set_ps_b( ps_b_use, &aux );
 
 			// Compute the IC loop thread range for the current thread.
 			dim_t ic_start, ic_end;

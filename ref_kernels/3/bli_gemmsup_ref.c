@@ -63,8 +63,17 @@ void PASTEMAC(ch,opname,arch,suf) \
 	const ctype* restrict beta  = beta0; \
 	      ctype* restrict c     = c0; \
 \
+	const num_t dt   = PASTEMAC(ch,type); \
+	const dim_t MR   = bli_cntx_get_l3_sup_blksz_def_dt( dt, BLIS_MR, cntx ); \
+	const dim_t NR   = bli_cntx_get_l3_sup_blksz_def_dt( dt, BLIS_NR, cntx ); \
+	const inc_t ps_a = bli_auxinfo_ps_a( data ); \
+	const inc_t ps_b = bli_auxinfo_ps_b( data ); \
+\
 	/* NOTE: This microkernel can actually handle arbitrarily large
-	   values of m, n, and k. */ \
+	   values of m, n, and k. When m > MR (or n > NR), A (or B) may be packed
+	   into micropanels, so we must use the panel stride to advance from one
+	   group of MR rows (or NR columns) to the next. If the matrix is not
+	   packed, the panel stride is simply MR*rs_a (or NR*cs_b). */ \
 \
 	if ( bli_is_noconj( conja ) && bli_is_noconj( conjb ) ) \
 	{ \
@@ -72,12 +81,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t i = 0; i < m; ++i ) \
 		{ \
 			      ctype* restrict ci = &c[ i*rs_c ]; \
-			const ctype* restrict ai = &a[ i*rs_a ]; \
+			const ctype* restrict ai = &a[ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 \
 			for ( dim_t j = 0; j < n; ++j ) \
 			{ \
 				      ctype* restrict cij = &ci[ j*cs_c ]; \
-				const ctype* restrict bj  = &b [ j*cs_b ]; \
+				const ctype* restrict bj  = &b [ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -115,12 +124,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t i = 0; i < m; ++i ) \
 		{ \
 			      ctype* restrict ci = &c[ i*rs_c ]; \
-			const ctype* restrict ai = &a[ i*rs_a ]; \
+			const ctype* restrict ai = &a[ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 \
 			for ( dim_t j = 0; j < n; ++j ) \
 			{ \
 				      ctype* restrict cij = &ci[ j*cs_c ]; \
-				const ctype* restrict bj  = &b [ j*cs_b ]; \
+				const ctype* restrict bj  = &b [ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -158,12 +167,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t i = 0; i < m; ++i ) \
 		{ \
 			      ctype* restrict ci = &c[ i*rs_c ]; \
-			const ctype* restrict ai = &a[ i*rs_a ]; \
+			const ctype* restrict ai = &a[ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 \
 			for ( dim_t j = 0; j < n; ++j ) \
 			{ \
 				      ctype* restrict cij = &ci[ j*cs_c ]; \
-				const ctype* restrict bj  = &b [ j*cs_b ]; \
+				const ctype* restrict bj  = &b [ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -201,12 +210,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t i = 0; i < m; ++i ) \
 		{ \
 			      ctype* restrict ci = &c[ i*rs_c ]; \
-			const ctype* restrict ai = &a[ i*rs_a ]; \
+			const ctype* restrict ai = &a[ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 \
 			for ( dim_t j = 0; j < n; ++j ) \
 			{ \
 				      ctype* restrict cij = &ci[ j*cs_c ]; \
-				const ctype* restrict bj  = &b [ j*cs_b ]; \
+				const ctype* restrict bj  = &b [ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -274,8 +283,17 @@ void PASTEMAC(ch,opname,arch,suf) \
 	const ctype* restrict beta  = beta0; \
 	      ctype* restrict c     = c0; \
 \
+	const num_t dt   = PASTEMAC(ch,type); \
+	const dim_t MR   = bli_cntx_get_l3_sup_blksz_def_dt( dt, BLIS_MR, cntx ); \
+	const dim_t NR   = bli_cntx_get_l3_sup_blksz_def_dt( dt, BLIS_NR, cntx ); \
+	const inc_t ps_a = bli_auxinfo_ps_a( data ); \
+	const inc_t ps_b = bli_auxinfo_ps_b( data ); \
+\
 	/* NOTE: This microkernel can actually handle arbitrarily large
-	   values of m, n, and k. */ \
+	   values of m, n, and k. When m > MR (or n > NR), A (or B) may be packed
+	   into micropanels, so we must use the panel stride to advance from one
+	   group of MR rows (or NR columns) to the next. If the matrix is not
+	   packed, the panel stride is simply MR*rs_a (or NR*cs_b). */ \
 \
 	if ( bli_is_noconj( conja ) && bli_is_noconj( conjb ) ) \
 	{ \
@@ -283,12 +301,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t j = 0; j < n; ++j ) \
 		{ \
 			      ctype* restrict cj = &c[ j*cs_c ]; \
-			const ctype* restrict bj = &b[ j*cs_b ]; \
+			const ctype* restrict bj = &b[ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 \
 			for ( dim_t i = 0; i < m; ++i ) \
 			{ \
 				      ctype* restrict cij = &cj[ i*rs_c ]; \
-				const ctype* restrict ai  = &a [ i*rs_a ]; \
+				const ctype* restrict ai  = &a [ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -326,12 +344,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t j = 0; j < n; ++j ) \
 		{ \
 			      ctype* restrict cj = &c[ j*cs_c ]; \
-			const ctype* restrict bj = &b[ j*cs_b ]; \
+			const ctype* restrict bj = &b[ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 \
 			for ( dim_t i = 0; i < m; ++i ) \
 			{ \
 				      ctype* restrict cij = &cj[ i*rs_c ]; \
-				const ctype* restrict ai  = &a [ i*rs_a ]; \
+				const ctype* restrict ai  = &a [ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -369,12 +387,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t j = 0; j < n; ++j ) \
 		{ \
 			      ctype* restrict cj = &c[ j*cs_c ]; \
-			const ctype* restrict bj = &b[ j*cs_b ]; \
+			const ctype* restrict bj = &b[ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 \
 			for ( dim_t i = 0; i < m; ++i ) \
 			{ \
 				      ctype* restrict cij = &cj[ i*rs_c ]; \
-				const ctype* restrict ai  = &a [ i*rs_a ]; \
+				const ctype* restrict ai  = &a [ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \
@@ -412,12 +430,12 @@ void PASTEMAC(ch,opname,arch,suf) \
 		for ( dim_t j = 0; j < n; ++j ) \
 		{ \
 			      ctype* restrict cj = &c[ j*cs_c ]; \
-			const ctype* restrict bj = &b[ j*cs_b ]; \
+			const ctype* restrict bj = &b[ ( j / NR )*ps_b + ( j % NR )*cs_b ]; \
 \
 			for ( dim_t i = 0; i < m; ++i ) \
 			{ \
 				      ctype* restrict cij = &cj[ i*rs_c ]; \
-				const ctype* restrict ai  = &a [ i*rs_a ]; \
+				const ctype* restrict ai  = &a [ ( i / MR )*ps_a + ( i % MR )*rs_a ]; \
 				      ctype           ab; \
 \
 				bli_tset0s( ch, ab ); \

@@ -213,10 +213,12 @@ void bli_cntx_init_zen3( cntx_t* cntx )
 	bli_blksz_init_easy( &blkszs[ BLIS_DF ],     8,     8,    -1,    -1 );
 
 	// Initialize sup thresholds with architecture-appropriate values.
+	// NOTE: sup is disabled for c and z since no optimized complex gemmsup
+	// kernels are registered above.
 	//                                          s     d     c     z
-	bli_blksz_init_easy( &blkszs[ BLIS_MT ],  512,  256,   380,  110 );
-	bli_blksz_init_easy( &blkszs[ BLIS_NT ],  200,  256,   256,   128 );
-	bli_blksz_init_easy( &blkszs[ BLIS_KT ],  240,  220,   220,   110 );
+	bli_blksz_init_easy( &blkszs[ BLIS_MT ],  512,  256,   -1,   -1 );
+	bli_blksz_init_easy( &blkszs[ BLIS_NT ],  200,  256,   -1,   -1 );
+	bli_blksz_init_easy( &blkszs[ BLIS_KT ],  240,  220,   -1,   -1 );
 
 	// Initialize level-3 sup blocksize objects with architecture-specific
 	// values.
