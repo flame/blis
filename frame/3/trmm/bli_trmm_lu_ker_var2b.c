@@ -243,8 +243,10 @@ void bli_trmm_lu_ker_var2b
 		}
 	}
 
-	// Loop over the n dimension (NR columns at a time).
-	for ( ; true; ++j )
+	// Loop over the n dimension (NR columns at a time). The thread normally
+	// returns once n_ut_for_me utiles are done; the j < n_iter bound only
+	// keeps a miscounted range from running past the block.
+	for ( ; j < n_iter; ++j )
 	{
 		const char* b1 = b_cast + j * cstep_b;
 		      char* c1 = c_cast + j * cstep_c;
@@ -363,6 +365,16 @@ void bli_trmm_lu_ker_var2b
 
 		// Reset the a1 pointer to the beginning of the packed matrix A.
 		a1 = a_cast;
+	}
+
+	// The thread returns as soon as its n_ut_for_me utiles are done, so we
+	// only get here if the j < n_iter bound stopped it first: the thread
+	// range assigned more utiles than the block has.
+	if ( bli_error_checking_is_enabled() && ut != n_ut_for_me )
+	{
+		bli_print_msg( "Thread range assigned more microtiles than computed.",
+		               __FILE__, __LINE__ );
+		bli_abort();
 	}
 }
 

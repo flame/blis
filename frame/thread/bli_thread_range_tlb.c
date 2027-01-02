@@ -401,8 +401,19 @@ dim_t bli_thread_range_tlb_u
 	// So we use a new variable that is guaranteed to be no less than -m.
 	const doff_t diagoffmin = bli_max( diagoff, -m );
 
+	// The rectangular region is made of the trailing utile columns that have
+	// no utile strictly below the diagonal. The diagonal leaves the bottom
+	// edge at column m + diagoff, not -diagoff, so count these columns
+	// directly. Using ( -diagoff / nr ) * nr overcounts the referenced utiles
+	// when m != n - 2*diagoff (e.g. jc subpanels with JC_NT > 1); the thread
+	// then runs past n_iter in the unbounded jr loop of gemmt_u_ker_var2b.
+	dim_t n_ut_nonrect = 0;
+	while ( n_ut_nonrect < n_iter &&
+	        0 < ( m + diagoffmin - n_ut_nonrect*nr - nr ) / mr )
+		++n_ut_nonrect;
+
 	const dim_t m_rect = m;
-	const dim_t n_rect = ( -diagoffmin / nr ) * nr;
+	const dim_t n_rect = n - n_ut_nonrect * nr;
 
 	const dim_t rect_area    = m_rect * n_rect;
 	const dim_t nonrect_area = m * n - rect_area;
@@ -413,7 +424,7 @@ dim_t bli_thread_range_tlb_u
 
 	const dim_t n_nonrect       = n - n_rect;
 
-	const dim_t offn_ut_rect    = n_iter + ( diagoffmin / nr );
+	const dim_t offn_ut_rect    = n_ut_nonrect;
 
 	PGUARD printf( "---------------------------\n" );
 	PGUARD printf( "max(diagoff,-m):    %7ld\n", (long) diagoffmin );
@@ -1009,6 +1020,11 @@ dim_t bli_thread_range_tlb_trmm_lx_impl
 				// that we didn't get to allocate all of our uops just means that
 				// the lower tids slightly overshot their allocations, leaving
 				// fewer uops for the last thread.)
+				// Record the last utile as our end point. Otherwise the next tid
+				// starts from a stale end point and redoes utiles already
+				// assigned (two threads updating the same utile of C).
+				j_en_cur = n_iter - 1;
+				i_en_cur = m_iter - 1;
 			}
 			else // if ( 0 < uops_tba && j < n_iter )
 			{
