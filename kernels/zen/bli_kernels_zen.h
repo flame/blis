@@ -58,6 +58,8 @@ AXPYV_KER_PROT( dcomplex, z, axpyv_zen_int_5 )
 // dotv (intrinsics)
 DOTV_KER_PROT( float,    s, dotv_zen_int )
 DOTV_KER_PROT( double,   d, dotv_zen_int )
+DOTV_KER_PROT( scomplex, c, dotv_zen_int )
+DOTV_KER_PROT( dcomplex, z, dotv_zen_int )
 
 // dotv (intrinsics, unrolled x10)
 DOTV_KER_PROT( float,    s, dotv_zen_int10 )
