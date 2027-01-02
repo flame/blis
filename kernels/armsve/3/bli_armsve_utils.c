@@ -97,3 +97,45 @@ EXPANDMAC_BLKSZ_ARMSVE( d, 8 )
 EXPANDMAC_BLKSZ_ARMSVE( c, 8  )
 EXPANDMAC_BLKSZ_ARMSVE( z, 16 )
 
+// In a family build (arm64), bli_init() runs the cntx_init of every
+// sub-config, also on CPUs without SVE. There, the reference MR/NR (-1 or
+// VL-dependent) would fail the gks blocksize checks, so set fallback
+// blocksizes. They only have to pass these checks: the config is never
+// selected on such a CPU unless BLIS_ARCH_TYPE forces it.
+bool bli_armsve_cntx_init_nosve( cntx_t* cntx )
+{
+#ifdef BLIS_FAMILY_ARM64
+    uint32_t family, model, features = 0;
+    bli_cpuid_query( &family, &model, &features );
+
+    // if the current CPU has SVE, then skip this fallback
+    if ( bli_cpuid_has_features( features, FEATURE_SVE ) ) {
+        return false;
+    }
+
+    blksz_t blkszs[ BLIS_NUM_BLKSZS ];
+    //                                          s     d     c     z
+    bli_blksz_init_easy( &blkszs[ BLIS_MR ],    8,    8,    4,    4 );
+    bli_blksz_init_easy( &blkszs[ BLIS_NR ],   16,    8,    8,    4 );
+    bli_blksz_init_easy( &blkszs[ BLIS_MC ],  256,  128,  128,   64 );
+    bli_blksz_init_easy( &blkszs[ BLIS_KC ],  256,  256,  256,  256 );
+    bli_blksz_init_easy( &blkszs[ BLIS_NC ], 4096, 4096, 4096, 4096 );
+
+    bli_cntx_set_blkszs
+    (
+      cntx,
+
+      BLIS_NC, &blkszs[ BLIS_NC ], BLIS_NR,
+      BLIS_KC, &blkszs[ BLIS_KC ], BLIS_KR,
+      BLIS_MC, &blkszs[ BLIS_MC ], BLIS_MR,
+      BLIS_NR, &blkszs[ BLIS_NR ], BLIS_NR,
+      BLIS_MR, &blkszs[ BLIS_MR ], BLIS_MR,
+
+      BLIS_VA_END
+    );
+    return true;
+#else
+    ( void )cntx;
+    return false;
+#endif
+}
