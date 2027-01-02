@@ -35,8 +35,6 @@
 
 #include "blis.h"
 
-static double gtod_ref_time_sec = 0.0;
-
 double bli_clock( void )
 {
 	return bli_clock_helper();
@@ -108,17 +106,26 @@ double bli_clock_helper()
 #elif BLIS_OS_OSX
 // --- Begin OSX build definitions -------------------------------------------
 
+static double gtod_ref_time_sec;
+static bli_pthread_once_t clock_once = BLIS_PTHREAD_ONCE_INIT;
+
+static void bli_clock_init( void )
+{
+    mach_timebase_info_data_t timebase;
+    mach_timebase_info( &timebase );
+    gtod_ref_time_sec = (double) mach_absolute_time() * 1.0e-9 *
+                        timebase.numer / timebase.denom;
+}
+
 double bli_clock_helper()
 {
     mach_timebase_info_data_t timebase;
+    bli_pthread_once( &clock_once, bli_clock_init );
     mach_timebase_info( &timebase );
 
     uint64_t nsec = mach_absolute_time();
 
     double the_time = (double) nsec * 1.0e-9 * timebase.numer / timebase.denom;
-
-    if ( gtod_ref_time_sec == 0.0 )
-        gtod_ref_time_sec = the_time;
 
     return the_time - gtod_ref_time_sec;
 }
@@ -127,15 +134,23 @@ double bli_clock_helper()
 #else
 // --- Begin Linux build definitions -------------------------------------------
 
+static double gtod_ref_time_sec;
+static bli_pthread_once_t clock_once = BLIS_PTHREAD_ONCE_INIT;
+
+static void bli_clock_init( void )
+{
+    struct timespec ts;
+    clock_gettime( CLOCK_MONOTONIC, &ts );
+    gtod_ref_time_sec = ( double ) ts.tv_sec;
+}
+
 double bli_clock_helper()
 {
     double the_time, norm_sec;
     struct timespec ts;
 
+    bli_pthread_once( &clock_once, bli_clock_init );
     clock_gettime( CLOCK_MONOTONIC, &ts );
-
-    if ( gtod_ref_time_sec == 0.0 )
-        gtod_ref_time_sec = ( double ) ts.tv_sec;
 
     norm_sec = ( double ) ts.tv_sec - gtod_ref_time_sec;
 

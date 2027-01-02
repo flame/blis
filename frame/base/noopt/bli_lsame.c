@@ -14,7 +14,7 @@ bla_logical bli_lsame(bla_character *ca, bla_character *cb, ftnlen ca_len, ftnle
     bla_logical ret_val;
 
     /* Local variables */
-    static bla_integer inta, intb, zcode;
+    bla_integer inta, intb, zcode;
 
 
 /*  -- LAPACK auxiliary routine (version 3.2) -- */

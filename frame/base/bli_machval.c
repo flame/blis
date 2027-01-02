@@ -66,6 +66,34 @@ void bli_machval( machval_t mval,
 }
 
 
+// Real and complex interfaces of the same precision share a table, and
+// therefore also serialize calls to the underlying lamch routine.
+#define GEN_MACHVAL_INIT( ctype, ch ) \
+\
+static ctype PASTEMAC(ch,machval_pvals)[ BLIS_NUM_MACH_PARAMS ]; \
+static bli_pthread_once_t PASTEMAC(ch,machval_once) = BLIS_PTHREAD_ONCE_INIT; \
+\
+static void PASTEMAC(ch,machval_init)( void ) \
+{ \
+	char  lapack_mval; \
+	dim_t m, i; \
+\
+	for( i = 0, m = BLIS_MACH_PARAM_FIRST; \
+	     i < BLIS_NUM_MACH_PARAMS - 1; \
+	     ++i, ++m ) \
+	{ \
+		bli_param_map_blis_to_netlib_machval( m, &lapack_mval ); \
+		PASTEMAC(ch,machval_pvals)[i] = PASTEMAC(ch,lamch)( &lapack_mval, 1 ); \
+	} \
+\
+	/* Store epsilon^2 in the last element. */ \
+	PASTEMAC(ch,machval_pvals)[i] = \
+	    PASTEMAC(ch,machval_pvals)[0] * PASTEMAC(ch,machval_pvals)[0]; \
+}
+
+GEN_MACHVAL_INIT( float, s )
+GEN_MACHVAL_INIT( double, d )
+
 //
 // Define BLAS-like interfaces.
 //
@@ -78,42 +106,15 @@ void PASTEMAC(chv,opname) \
        void*     v     \
      ) \
 { \
-	static ctype_vr pvals[ BLIS_NUM_MACH_PARAMS ]; \
+	dim_t    val_i  = mval - BLIS_MACH_PARAM_FIRST; \
+	ctype_v* v_cast = v; \
 \
-	static bool     first_time = TRUE; \
-\
-	dim_t           val_i      = mval - BLIS_MACH_PARAM_FIRST; \
-	ctype_v*        v_cast     = v; \
-\
-	/* If this is the first time through, call the underlying
-	   code to discover each machine parameter. */ \
-	if ( first_time ) \
-	{ \
-		char  lapack_mval; \
-		dim_t m, i; \
-\
-		for( i = 0, m = BLIS_MACH_PARAM_FIRST; \
-		     i < BLIS_NUM_MACH_PARAMS - 1; \
-		     ++i, ++m ) \
-		{ \
-			bli_param_map_blis_to_netlib_machval( m, &lapack_mval ); \
-\
-			/*printf( "bli_machval: querying %u %c\n", m, lapack_mval );*/ \
-\
-			pvals[i] = PASTEMAC(chvr,varname)( &lapack_mval, 1 ); \
-\
-			/*printf( "bli_machval: got back %34.29e\n", pvals[i] ); */ \
-		} \
-\
-		/* Store epsilon^2 in the last element. */ \
-		pvals[i] = pvals[0] * pvals[0]; \
-\
-		first_time = FALSE; \
-	} \
+	bli_pthread_once( &PASTEMAC(chvr,machval_once), \
+	                  PASTEMAC(chvr,machval_init) ); \
 \
 	/* Copy the requested parameter value to the output buffer, which
 	   may involve a demotion from the complex to real domain. */ \
-	bli_tcopys( chvr,chv, pvals[ val_i ], *v_cast ); \
+	bli_tcopys( chvr,chv, PASTEMAC(chvr,machval_pvals)[ val_i ], *v_cast ); \
 }
 
 INSERT_GENTFUNCR_BASIC( machval, lamch )
