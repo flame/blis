@@ -9,43 +9,50 @@
 set(_blis_envs AR RANLIB PYTHON)
 set(_blis_vars CMAKE_AR CMAKE_RANLIB Python3_EXECUTABLE)
 set(_blis_descs "library archiver" "archive indexer" "python interpreter")
-foreach(_t _v _d IN ZIP_LISTS _blis_envs _blis_vars _blis_descs)
-    get_property(_blis_help CACHE ${_v} PROPERTY HELPSTRING)
-    # Seed when unset, or again when an earlier run seeded it (reconfigure keeps the arguments).
-    if(NOT "$ENV{${_t}}" STREQUAL "" AND (NOT DEFINED ${_v} OR _blis_help STREQUAL "${_t} from the environment"))
-        separate_arguments(_blis_words UNIX_COMMAND "$ENV{${_t}}")
-        list(POP_FRONT _blis_words _blis_prog)
-        # Unset after the copy: each configure must re-search, and the cache floor
-        # (3.20) has no find_program NO_CACHE (3.21).
-        find_program(_blis_env_${_t} NAMES "${_blis_prog}")
-        set(_blis_prog_path "${_blis_env_${_t}}")
-        unset(_blis_env_${_t} CACHE)
-        if(NOT _blis_prog_path)
-            message(
-                FATAL_ERROR
-                "BLIS: *** Could not find the ${_d} specified via ${_t} ('$ENV{${_t}}').\n"
-                "BLIS: *** A working ${_d} is required. Please set ${_t}\n"
-                "BLIS: *** to a ${_d} that exists (or unset ${_t})."
-            )
+# As a subproject (add_subdirectory, FetchContent) the toolchain and the cache
+# belong to the parent: project() already ran there, so seeding CMAKE_AR and
+# friends now would only rewrite the parent's cache entries. PROJECT_IS_TOP_LEVEL
+# does not exist before project(); compare the source dirs instead.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    foreach(_t _v _d IN ZIP_LISTS _blis_envs _blis_vars _blis_descs)
+        get_property(_blis_help CACHE ${_v} PROPERTY HELPSTRING)
+        # Seed when unset, or again when an earlier run seeded it (reconfigure keeps the arguments).
+        if(NOT "$ENV{${_t}}" STREQUAL "" AND (NOT DEFINED ${_v} OR _blis_help STREQUAL "${_t} from the environment"))
+            separate_arguments(_blis_words UNIX_COMMAND "$ENV{${_t}}")
+            list(POP_FRONT _blis_words _blis_prog)
+            # NO_CACHE: each configure must search again.
+            unset(_blis_prog_path)
+            find_program(_blis_prog_path NAMES "${_blis_prog}" NO_CACHE)
+            if(NOT _blis_prog_path)
+                message(
+                    FATAL_ERROR
+                    "BLIS: *** Could not find the ${_d} specified via ${_t} ('$ENV{${_t}}').\n"
+                    "BLIS: *** A working ${_d} is required. Please set ${_t}\n"
+                    "BLIS: *** to a ${_d} that exists (or unset ${_t})."
+                )
+            endif()
+            set(${_v} "${_blis_prog_path}" CACHE FILEPATH "${_t} from the environment" FORCE)
+            set(BLIS_${_t}_CMD "$ENV{${_t}}" CACHE INTERNAL "raw ${_t} command from the environment")
+        elseif(DEFINED BLIS_${_t}_CMD AND NOT _blis_help STREQUAL "${_t} from the environment")
+            # An explicit -D value now selects the program; its seeded arguments do not apply.
+            unset(BLIS_${_t}_CMD CACHE)
         endif()
-        set(${_v} "${_blis_prog_path}" CACHE FILEPATH "${_t} from the environment" FORCE)
-        set(BLIS_${_t}_CMD "$ENV{${_t}}" CACHE INTERNAL "raw ${_t} command from the environment")
-    elseif(DEFINED BLIS_${_t}_CMD AND NOT _blis_help STREQUAL "${_t} from the environment")
-        # An explicit -D value now selects the program; its seeded arguments do not apply.
-        unset(BLIS_${_t}_CMD CACHE)
+    endforeach()
+    # Capture the raw -D CMAKE_C_COMPILER so config.mk records the value the user
+    # gave; project() below resolves CMAKE_C_COMPILER to an absolute path.
+    if(DEFINED CMAKE_C_COMPILER AND NOT DEFINED BLIS_CC_CMD)
+        set(BLIS_CC_CMD "${CMAKE_C_COMPILER}" CACHE INTERNAL "raw CC command from -D")
     endif()
-endforeach()
-# Capture the raw -D CMAKE_C_COMPILER so config.mk records the value the user
-# gave; project() below resolves CMAKE_C_COMPILER to an absolute path.
-if(DEFINED CMAKE_C_COMPILER AND NOT DEFINED BLIS_CC_CMD)
-    set(BLIS_CC_CMD "${CMAKE_C_COMPILER}" CACHE INTERNAL "raw CC command from -D")
-endif()
-# configure honors LIBPTHREAD from the environment (default -lpthread); keep it
-# in the cache so an automatic reconfigure without the environment keeps the
-# value, and let an explicit -D win.
-get_property(_blis_pth_help CACHE LIBPTHREAD PROPERTY HELPSTRING)
-if(DEFINED ENV{LIBPTHREAD} AND (NOT DEFINED LIBPTHREAD OR _blis_pth_help STREQUAL "LIBPTHREAD from the environment"))
-    set(LIBPTHREAD "$ENV{LIBPTHREAD}" CACHE STRING "LIBPTHREAD from the environment")
+    # configure honors LIBPTHREAD from the environment (default -lpthread); keep it
+    # in the cache so an automatic reconfigure without the environment keeps the
+    # value, and let an explicit -D win.
+    get_property(_blis_pth_help CACHE LIBPTHREAD PROPERTY HELPSTRING)
+    if(
+        DEFINED ENV{LIBPTHREAD}
+        AND (NOT DEFINED LIBPTHREAD OR _blis_pth_help STREQUAL "LIBPTHREAD from the environment")
+    )
+        set(LIBPTHREAD "$ENV{LIBPTHREAD}" CACHE STRING "LIBPTHREAD from the environment")
+    endif()
 endif()
 # Arguments of AR and RANLIB go into every archive rule (CMake's default rules
 # take the program only); the rules must exist before project() loads the languages.

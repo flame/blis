@@ -126,6 +126,17 @@ foreach(o ${_objlibs})
     list(APPEND _obj_exprs $<TARGET_OBJECTS:${o}>)
 endforeach()
 
+# The libraries go to lib/ in the build dir. In a subproject, a parent's
+# CMAKE_<KIND>_OUTPUT_DIRECTORY wins (on Windows the DLL then sits beside the
+# parent's programs).
+function(_blis_lib_output_dir target)
+    foreach(_kind IN LISTS ARGN)
+        if(PROJECT_IS_TOP_LEVEL OR NOT DEFINED CMAKE_${_kind}_OUTPUT_DIRECTORY)
+            set_property(TARGET ${target} PROPERTY ${_kind}_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
+        endif()
+    endforeach()
+endfunction()
+
 set(_blis_iface_incdirs
     $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/blis>
@@ -139,10 +150,8 @@ if(BLIS_ENABLE_STATIC)
         # The MSVC import library takes libblis.lib; move the static name aside.
         set(_blis_static_name blis_static)
     endif()
-    set_target_properties(
-        blis_static
-        PROPERTIES OUTPUT_NAME ${_blis_static_name} PREFIX "lib" ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib"
-    )
+    set_target_properties(blis_static PROPERTIES OUTPUT_NAME ${_blis_static_name} PREFIX "lib")
+    _blis_lib_output_dir(blis_static ARCHIVE)
     # CMAKE_EXE_LINKER_FLAGS already carries the LDFLAGS preset on every in-tree
     # executable consumer; blis.pc keeps its own copy (BLIS_PC_LIBS).
     set(_blis_static_libs ${BLIS_LINK_LIBS})
@@ -164,14 +173,11 @@ if(BLIS_ENABLE_SHARED)
     add_library(blis_shared SHARED ${_obj_exprs})
     set_target_properties(
         blis_shared
-        PROPERTIES
-            OUTPUT_NAME blis
-            PREFIX "lib"
-            LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib"
-            RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib"
-            VERSION "${BLIS_SO_MMB}"
-            SOVERSION "${BLIS_SO_MAJOR}"
+        PROPERTIES OUTPUT_NAME blis PREFIX "lib" VERSION "${BLIS_SO_MMB}" SOVERSION "${BLIS_SO_MAJOR}"
     )
+    # ARCHIVE places the Windows import library (libblis.lib, libblis.dll.a) next
+    # to the DLL, as make does; it does not apply to a shared library elsewhere.
+    _blis_lib_output_dir(blis_shared LIBRARY RUNTIME ARCHIVE)
     if(APPLE)
         # make links with no -compatibility_version or -current_version; keep ld's 0.0.0 fields, not CMake's VERSION/SOVERSION defaults. No released dylib has other fields. make does not give Mach-O version flags, and no one released this CMake build. Equal fields let a make-built dylib replace a CMake-built one.
         set_target_properties(blis_shared PROPERTIES MACHO_COMPATIBILITY_VERSION "" MACHO_CURRENT_VERSION "")
@@ -207,6 +213,24 @@ if(BLIS_ENABLE_SHARED)
         target_link_libraries(blis_shared INTERFACE m)
     endif()
     target_include_directories(blis_shared INTERFACE ${_blis_iface_incdirs})
+endif()
+
+# Consumer names, the same in the build tree (add_subdirectory, FetchContent)
+# as in the installed package: blis::blis is the shared library when one is
+# built, else the static one; blis::blis-static is the static library built
+# next to a shared one.
+if(BLIS_ENABLE_SHARED)
+    set_target_properties(blis_shared PROPERTIES EXPORT_NAME blis)
+    add_library(blis::blis ALIAS blis_shared)
+endif()
+if(BLIS_ENABLE_STATIC)
+    if(BLIS_ENABLE_SHARED)
+        set(_blis_static_export_name blis-static)
+    else()
+        set(_blis_static_export_name blis)
+    endif()
+    set_target_properties(blis_static PROPERTIES EXPORT_NAME ${_blis_static_export_name})
+    add_library(blis::${_blis_static_export_name} ALIAS blis_static)
 endif()
 
 # In-tree consumers (testsuite, blastest, examples): link static when

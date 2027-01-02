@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20...4.4)
+cmake_minimum_required(VERSION 3.25...4.4)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/BlisToolchainEnv.cmake)
 
@@ -140,11 +140,23 @@ include(BlisInstall)
 # install and uninstall targets.
 blis_raw_tools_begin()
 include(make/BlisMakeShare)
-include(make/BlisUninstall)
+if(BLIS_INSTALL AND BLIS_MAKE_TARGETS)
+    include(make/BlisUninstall)
+endif()
 blis_raw_tools_end()
 
-include(CTest)
-if(BUILD_TESTING)
+# Tests: at top level CTest's BUILD_TESTING switches them as well; a subproject
+# leaves BUILD_TESTING and CTest to the parent and needs BLIS_BUILD_TESTING.
+set(_blis_tests ${BLIS_BUILD_TESTING})
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+    if(NOT BUILD_TESTING)
+        set(_blis_tests OFF)
+    endif()
+elseif(_blis_tests)
+    enable_testing()
+endif()
+if(_blis_tests)
     include(BlisTesting)
     add_subdirectory(testsuite)
     blis_register_testsuite_tests()
@@ -174,32 +186,34 @@ if(BLIS_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
 
-# Make-build parity: the check*, test*, clean* and other make target names.
-include(make/BlisMakeTargets)
+if(BLIS_MAKE_TARGETS)
+    # Make-build parity: the check*, test*, clean* and other make target names.
+    include(make/BlisMakeTargets)
 
-# Maintainer helpers: 'symbols' regenerates the MSVC export manifest
-# build/libblis-symbols.def from the flattened header; 'changelog' refreshes
-# the CHANGELOG file from git. (Both write into the source tree, as upstream.)
-# Keep the target name on the open-paren line: audits grep for it.
-# gersemi: off
-add_custom_target(symbols
-  COMMAND "${CMAKE_COMMAND}"
-          -DCC_BIN=${CMAKE_C_COMPILER}
-          -DFLAT=${PROJECT_BINARY_DIR}/include/blis.h
-          -DCFG=${BLIS_CONFIG_NAME}
-          -DSCRIPT=${BLIS_SOURCE_DIR}/build/gen-libblis-symbols.sh
-          -DOUT=${BLIS_SOURCE_DIR}/build/libblis-symbols.def
-          -P ${BLIS_SOURCE_DIR}/cmake/BlisGenSymbols.cmake
-  DEPENDS blis_flat_headers)
-# gersemi: on
-if(GIT_FOUND)
+    # Maintainer helpers: 'symbols' regenerates the MSVC export manifest
+    # build/libblis-symbols.def from the flattened header; 'changelog' refreshes
+    # the CHANGELOG file from git. (Both write into the source tree, as upstream.)
+    # Keep the target name on the open-paren line: audits grep for it.
     # gersemi: off
-    add_custom_target(changelog
+    add_custom_target(symbols
       COMMAND "${CMAKE_COMMAND}"
-              -DGIT=${GIT_EXECUTABLE} -DSRC=${BLIS_SOURCE_DIR}
-              -DOUT=${BLIS_SOURCE_DIR}/CHANGELOG
-              -P ${BLIS_SOURCE_DIR}/cmake/BlisChangelog.cmake)
+              -DCC_BIN=${CMAKE_C_COMPILER}
+              -DFLAT=${PROJECT_BINARY_DIR}/include/blis.h
+              -DCFG=${BLIS_CONFIG_NAME}
+              -DSCRIPT=${BLIS_SOURCE_DIR}/build/gen-libblis-symbols.sh
+              -DOUT=${BLIS_SOURCE_DIR}/build/libblis-symbols.def
+              -P ${BLIS_SOURCE_DIR}/cmake/BlisGenSymbols.cmake
+      DEPENDS blis_flat_headers)
     # gersemi: on
+    if(GIT_FOUND)
+        # gersemi: off
+        add_custom_target(changelog
+          COMMAND "${CMAKE_COMMAND}"
+                  -DGIT=${GIT_EXECUTABLE} -DSRC=${BLIS_SOURCE_DIR}
+                  -DOUT=${BLIS_SOURCE_DIR}/CHANGELOG
+                  -P ${BLIS_SOURCE_DIR}/cmake/BlisChangelog.cmake)
+        # gersemi: on
+    endif()
 endif()
 
 blis_config_summary()

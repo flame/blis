@@ -26,8 +26,30 @@ option(BLIS_ENABLE_LAPACK_COMPAT "Omit symbols that clash with reference LAPACK"
 option(BLIS_ENABLE_SCALAPACK_COMPAT "Omit symbols that clash with ScaLAPACK" OFF)
 set(BLIS_OMIT_SYMBOLS "" CACHE STRING "Comma-separated list of additional symbols to omit")
 
-option(BLIS_ENABLE_STATIC "Build the static library (libblis.a)" ON)
-option(BLIS_ENABLE_SHARED "Build the shared library (libblis.so)" ON)
+# A top-level build makes both libraries, as configure does. In a subproject a
+# value the parent sets wins, an unset one is the opposite of the other, and
+# with neither set BUILD_SHARED_LIBS picks one kind (static by default). The
+# derived values are normal variables, so a later BUILD_SHARED_LIBS change applies.
+if(PROJECT_IS_TOP_LEVEL OR (DEFINED BLIS_ENABLE_STATIC AND DEFINED BLIS_ENABLE_SHARED))
+    option(BLIS_ENABLE_STATIC "Build the static library (libblis.a)" ON)
+    option(BLIS_ENABLE_SHARED "Build the shared library (libblis.so)" ON)
+elseif(DEFINED BLIS_ENABLE_STATIC)
+    set(BLIS_ENABLE_SHARED OFF)
+    if(NOT BLIS_ENABLE_STATIC)
+        set(BLIS_ENABLE_SHARED ON)
+    endif()
+elseif(DEFINED BLIS_ENABLE_SHARED)
+    set(BLIS_ENABLE_STATIC OFF)
+    if(NOT BLIS_ENABLE_SHARED)
+        set(BLIS_ENABLE_STATIC ON)
+    endif()
+elseif(BUILD_SHARED_LIBS)
+    set(BLIS_ENABLE_STATIC OFF)
+    set(BLIS_ENABLE_SHARED ON)
+else()
+    set(BLIS_ENABLE_STATIC ON)
+    set(BLIS_ENABLE_SHARED OFF)
+endif()
 set(BLIS_EXPORT_SHARED "public" CACHE STRING "Shared library exports: public (annotated) or all")
 set_property(CACHE BLIS_EXPORT_SHARED PROPERTY STRINGS public all)
 # configure defaults to --disable-rpath (absolute install_name on Darwin);
@@ -105,6 +127,21 @@ endif()
 option(BLIS_ENABLE_AMD_FRAME_TWEAKS "Use AMD-customized framework files (zen configs only)" OFF)
 set(BLIS_FORCE_VERSION "" CACHE STRING "Version string override (skips git/version-file detection)")
 option(BLIS_BUILD_EXAMPLES "Build the example programs" OFF)
+
+# Subproject use (add_subdirectory, FetchContent): these default to ON only when
+# BLIS is the top-level project, so a parent gets the libraries and no install
+# rules, tests or make-style targets. A parent may set any of them first.
+option(BLIS_INSTALL "Generate the BLIS install rules" ${PROJECT_IS_TOP_LEVEL})
+option(
+    BLIS_BUILD_TESTING
+    "Build the testsuite and BLAS test drivers and register them with CTest (at top level, BUILD_TESTING must be ON too)"
+    ${PROJECT_IS_TOP_LEVEL}
+)
+option(
+    BLIS_MAKE_TARGETS
+    "Define the make-compatible targets (check, testblis, cleanlib, showconfig, symbols, uninstall, ...)"
+    ${PROJECT_IS_TOP_LEVEL}
+)
 
 option(BLIS_ENABLE_VERBOSE_MAKE "Enable verbose compilation output during make" OFF)
 if(BLIS_ENABLE_VERBOSE_MAKE)

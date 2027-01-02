@@ -175,6 +175,14 @@ workflows:
       #    compiler: clang-cl
       #    thr: openmp,pthreads
       #    config: x86_64
+      # BLIS inside another CMake project (add_subdirectory, FetchContent,
+      # find_package), at the latest CMake and at the minimum version.
+      - cmake-consumer:
+          name: cmake-consumer-latest
+      - cmake-consumer:
+          name: cmake-consumer-min
+          cmake_pip: cmake==3.25.*
+          cmake_version: "3.25."
 
 jobs:
   # ---- CMake CI - Unified Unix/Linux/macOS build job ----
@@ -559,6 +567,21 @@ jobs:
                   cmd /c _step.cmd
                   exit $LASTEXITCODE
 
+            # No DLL dir on PATH here: each blastest test puts the shared
+            # library's dir on PATH itself.
+            - run:
+                name: Test (BLAS drivers)
+                command: |
+                  $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+                  if (-not $vs) { Write-Error "No Visual Studio found"; exit 1 }
+                  @"
+                  @echo off
+                  call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
+                  ctest --test-dir _build -L blastest --output-on-failure || exit /b 1
+                  "@ | Set-Content -Path _step.cmd -Encoding ascii
+                  cmd /c _step.cmd
+                  exit $LASTEXITCODE
+
       - when:
           condition: << parameters.package >>
           steps:
@@ -584,3 +607,39 @@ jobs:
       - store_artifacts:
           path: _build/output.testsuite
           destination: testsuite-output
+
+  # ---- CMake consumers: ci/do_cmake_consumer.sh ----
+  cmake-consumer:
+    parameters:
+      cmake_pip:
+        type: string
+        default: cmake
+        description: "pip requirement for CMake, e.g. cmake==3.25.* (default: latest)"
+      cmake_version:
+        type: string
+        default: ""
+        description: "Expected start of the CMake version, e.g. 3.25. (default: any)"
+    executor: linux
+    steps:
+      - checkout
+      - run:
+          name: Install build tools
+          command: |
+            if command -v sudo >/dev/null; then SUDO=sudo; else SUDO=; fi
+            $SUDO apt-get update -qq
+            $SUDO apt-get install -y -qq gcc ninja-build python3-pip
+            python3 -m pip install --user --quiet --break-system-packages "<< parameters.cmake_pip >>"
+            echo "export PATH=$(python3 -m site --user-base)/bin:\$PATH" >> "$BASH_ENV"
+      - run:
+          name: Consumer tests
+          command: |
+            # First line of cmake --version, without a pipe (pipefail); an empty
+            # cmake_version matches any version.
+            v=$(cmake --version)
+            v=${v%%$'\n'*}
+            echo "$v"
+            case "$v" in
+              "cmake version << parameters.cmake_version >>"*) ;;
+              *) echo "expected CMake << parameters.cmake_version >>*, got: $v" >&2; exit 1 ;;
+            esac
+            JOBS=4 ./ci/do_cmake_consumer.sh

@@ -6,6 +6,20 @@ file(REMOVE_RECURSE "${SCRATCH}")
 file(MAKE_DIRECTORY "${SCRATCH}")
 set(out "${SCRATCH}/out.driver")
 
+# NO_ERROR_EXITS: levels 2/3 read a copy of INPUT that turns the error-exit
+# tests off. They need the driver's xerbla_ to replace the library's, which a
+# Windows DLL does not allow: its own calls always reach its own xerbla_.
+if(NO_ERROR_EXITS AND NOT LEVEL STREQUAL "1")
+    file(READ "${INPUT}" _in)
+    string(REGEX REPLACE "(^|\n)T( +LOGICAL FLAG, T TO TEST ERROR EXITS\\.)" "\\1F\\2" _in_copy "${_in}")
+    if(_in_copy STREQUAL _in)
+        message(FATAL_ERROR "no line 'T ... T TO TEST ERROR EXITS.' in ${INPUT}")
+    endif()
+    get_filename_component(_in_name "${INPUT}" NAME)
+    set(INPUT "${SCRATCH}/${_in_name}")
+    file(WRITE "${INPUT}" "${_in_copy}")
+endif()
+
 # Prefix the driver with one launcher, as cmake/BlisRunTest.cmake does: a
 # non-empty TESTSUITE_WRAPPER in the environment (e.g. from do_sde.sh) replaces
 # LAUNCHER (the cross-compiling emulator). The driver runs in SCRATCH, so the
