@@ -99,7 +99,7 @@ void bli_trmm_lu_ker_var2
 	gemm_ukr_ft gemm_ukr   = bli_gemm_var_cntl_ukr( cntl );
 	const void* params     = bli_gemm_var_cntl_params( cntl );
 
-	const void* one        = bli_obj_buffer_for_const( dt_comp, &BLIS_ONE );
+	const void* one        = bli_obj_buffer_for_const( dt_c, &BLIS_ONE ); // Used as beta (type of C).
 	const char* a_cast     = buf_a;
 	const char* b_cast     = buf_b;
 	      char* c_cast     = buf_c;
