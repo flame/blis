@@ -62,6 +62,7 @@ void bli_cgemm_armsve_asm_2vx10_unindexed
 
   // Typecast local copies of integers in case dim_t and inc_t are a
   // different size than is expected by load instructions.
+  uint64_t m_curr = m;  // 64-bit: asm uses it as an x register
   uint64_t k_mker = k / 4;
   uint64_t k_left = k % 4;
   uint64_t rs_c   = rs_c0;
@@ -305,7 +306,7 @@ LABEL(END_EXEC)
   "+r" (a_next), // %9
   "+r" (b_next), // %10
   "=r" (info)    // %11
-: "r"  (m)       // %12
+: "r"  (m_curr)  // %12
 : "x2","x3","x9","x16",
   "z0","z1","z2","z3","z4","z5","z6","z7",
   "z8","z9","z10","z11","z12","z13","z14","z15",

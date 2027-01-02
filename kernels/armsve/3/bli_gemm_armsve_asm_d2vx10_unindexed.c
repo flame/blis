@@ -62,6 +62,7 @@ void bli_dgemm_armsve_asm_2vx10_unindexed
 
   // Typecast local copies of integers in case dim_t and inc_t are a
   // different size than is expected by load instructions.
+  uint64_t m_curr = m;  // 64-bit: asm reads it with ldr x1
   uint64_t k_mker = k / 4;
   uint64_t k_left = k % 4;
   uint64_t rs_c   = rs_c0;
@@ -304,7 +305,7 @@ GEMM_C_STORE_UKER_G(z10,z12,z14,z16,z18,z11,z13,z15,z17,z19,z30,p0,p1,x5,x7,x8,x
 LABEL(END_EXEC)
 " mov             x0, #0                          \n\t" // Return normal.
 :
-: [m]      "m" (m),
+: [m]      "m" (m_curr),
   [a]      "m" (a),
   [b]      "m" (b),
   [c]      "m" (c),
